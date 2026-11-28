@@ -69,6 +69,7 @@ it('translates the subscription status read from the API', function (string $str
         ->and($row->valid())->toBe($grantsAccess);
 })->with([
     'active' => ['active', 'active', true],
+    'trialing' => ['trialing', 'active', true],
     'past_due, still retried' => ['past_due', 'defaulter', true],
     'unpaid' => ['unpaid', 'defaulter', true],
     'incomplete, Pix not confirmed yet' => ['incomplete', 'pending', false],
@@ -120,6 +121,15 @@ it('keeps access until the period end after a cancellation at period end', funct
     expect($row->stripe_status)->toBe('active')
         ->and($row->ends_at?->getTimestamp())->toBe($periodEnd->getTimestamp())
         ->and($row->valid())->toBeTrue();
+});
+
+it('records when the trial ends', function (): void {
+    $trialEnd = now()->addDays(7)->startOfSecond();
+    stripeSubscription($this->api, 'trialing', ['trial_end' => $trialEnd->getTimestamp()]);
+
+    handleStripeEvent('customer.subscription.updated', 'sub_1');
+
+    expect(Subscription::query()->sole()->trial_ends_at?->getTimestamp())->toBe($trialEnd->getTimestamp());
 });
 
 it('keeps the scheduled end when a subscription cancelled at period end falls into default', function (): void {

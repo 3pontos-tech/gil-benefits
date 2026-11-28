@@ -30,6 +30,7 @@ final readonly class SubscriptionDTO
         public ?Carbon $activatedAt = null,
         public ?CheckoutDiscount $discount = null,
         public ?string $checkoutReference = null,
+        public ?Carbon $trialEndsAt = null,
     ) {}
 
     public static function make(

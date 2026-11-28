@@ -183,6 +183,7 @@ final readonly class HandleStripeWebhook
             endsAt: $endsAt,
             activatedAt: $activatedAt,
             checkoutReference: $row->stripe_id === $stripeSubscription->id ? null : $row->stripe_id,
+            trialEndsAt: is_int($stripeSubscription->trial_end) ? $this->timestamp($stripeSubscription->trial_end) : null,
         );
     }
 

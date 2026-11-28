@@ -39,6 +39,7 @@ final class UpsertSubscription
             'stripe_price' => $dto->planExternalId,
             'quantity' => $dto->quantity,
             'ends_at' => $dto->endsAt,
+            'trial_ends_at' => $dto->trialEndsAt,
         ]);
 
         if ($dto->activatedAt instanceof Carbon && $subscription->quota_anchor_at === null) {
