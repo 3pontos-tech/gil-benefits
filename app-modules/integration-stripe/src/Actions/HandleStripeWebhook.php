@@ -126,7 +126,12 @@ final readonly class HandleStripeWebhook
                 $this->scheduledEnd($stripeSubscription),
                 $this->timestamp($occurredAt),
             )),
-            'past_due', 'unpaid' => new SubscriptionDefaulted($this->dto($row, $stripeSubscription, Subscription::STATUS_DEFAULTER, null)),
+            'past_due', 'unpaid' => new SubscriptionDefaulted($this->dto(
+                $row,
+                $stripeSubscription,
+                Subscription::STATUS_DEFAULTER,
+                $this->scheduledEnd($stripeSubscription),
+            )),
             'canceled', 'incomplete_expired' => new SubscriptionCancelled($this->dto(
                 $row,
                 $stripeSubscription,
@@ -182,8 +187,10 @@ final readonly class HandleStripeWebhook
     }
 
     /**
-     * A subscription cancelled at period end stays `active` with the date it will stop. Since
-     * API version 2025-03-31 the period lives on the subscription item, not on the subscription.
+     * A subscription cancelled at period end keeps the date it will stop, while active and
+     * while in default: the row is written whole, so leaving it out erases the scheduled
+     * end. Since API version 2025-03-31 the period lives on the subscription item, not on
+     * the subscription.
      */
     private function scheduledEnd(StripeSubscription $subscription): ?Carbon
     {

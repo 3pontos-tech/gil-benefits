@@ -122,6 +122,20 @@ it('keeps access until the period end after a cancellation at period end', funct
         ->and($row->valid())->toBeTrue();
 });
 
+it('keeps the scheduled end when a subscription cancelled at period end falls into default', function (): void {
+    $periodEnd = now()->addDays(12)->startOfSecond();
+    stripeSubscription($this->api, 'past_due', [
+        'cancel_at_period_end' => true,
+        'items' => ['object' => 'list', 'data' => [['current_period_end' => $periodEnd->getTimestamp()]]],
+    ]);
+
+    handleStripeEvent('customer.subscription.updated', 'sub_1');
+
+    $row = Subscription::query()->sole();
+    expect($row->stripe_status)->toBe(Subscription::STATUS_DEFAULTER)
+        ->and($row->ends_at?->getTimestamp())->toBe($periodEnd->getTimestamp());
+});
+
 it('takes access away when Stripe deletes the subscription', function (): void {
     stripeSubscription($this->api, 'canceled', ['ended_at' => now()->getTimestamp()]);
 
