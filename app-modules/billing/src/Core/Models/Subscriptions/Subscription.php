@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace TresPontosTech\Billing\Core\Models\Subscriptions;
 
 use Illuminate\Database\Eloquent\Attributes\CollectedBy;
@@ -48,11 +50,9 @@ class Subscription extends Model
     use HasFactory;
 
     /**
-     * Status em que a assinatura passa a valer, nos três provedores: é o que Barte e
-     * Virtu mandam no webhook de ativação e o que o Stripe usa fora de trial e
-     * inadimplência. Mais estrito que {@see self::STATUSES_WITHOUT_ACCESS}, e de
-     * propósito — decidir a âncora do ciclo de cota exige o instante em que a
-     * assinatura começou a valer, não a lista do que não bloqueia acesso.
+     * The status in which a subscription is paid and current. Stricter than
+     * {@see self::STATUSES_WITHOUT_ACCESS} on purpose: the quota cycle anchor needs the moment
+     * the subscription started to count, not the list of what does not block access.
      */
     public const string STATUS_ACTIVE = 'active';
 
@@ -65,12 +65,11 @@ class Subscription extends Model
     public const array STATUSES_WITHOUT_ACCESS = ['pending', 'inactive'];
 
     /**
-     * Status em que a assinatura nunca chegou a valer, nos três provedores.
-     *
-     * Diferente de {@see self::STATUSES_WITHOUT_ACCESS}, que responde "tem acesso agora":
-     * `defaulter`, `inactive` e `canceled` não dão acesso, mas já deram um dia — para elas o
-     * `created_at` é uma âncora de ciclo legítima. Para as daqui, não é: a linha existe desde
-     * o checkout e o `created_at` é anterior a qualquer pagamento.
+     * Statuses of a subscription that never started to count. Unlike
+     * {@see self::STATUSES_WITHOUT_ACCESS}, which answers "has access now": `inactive` and
+     * `canceled` may have counted once, so their `created_at` is a fair cycle anchor. These
+     * rows exist since checkout, before any payment, so theirs is not. `incomplete` and
+     * `incomplete_expired` are raw gateway statuses that older rows still hold.
      */
     public const array STATUSES_NEVER_ACTIVATED = ['pending', 'incomplete', 'incomplete_expired'];
 

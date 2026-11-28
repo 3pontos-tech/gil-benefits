@@ -21,7 +21,7 @@ use TresPontosTech\IntegrationChatx\Http\Requests\ChatxWebhookRequest;
  * Endpoint for tickets opened over WhatsApp through ChatX, and for the customer's
  * answer to the resolved message (reopen or confirm).
  *
- * Unlike the Monday and Barte webhooks, this one does its work inside the request
+ * Unlike the Monday and Stripe webhooks, this one does its work inside the request
  * instead of queueing a job. It has to: the agreed contract answers with the ticket
  * id and protocol so the bot can tell the customer their protocol number in the
  * same conversation, and with a 422 when the requester is unknown. Neither answer

@@ -26,7 +26,6 @@ use function Pest\Laravel\actingAs;
 
 beforeEach(function (): void {
     Http::preventStrayRequests();
-    Http::fake(['*/v2/buyers' => Http::response(['uuid' => 'fake-barte-buyer-uuid'], 201)]);
 
     $this->employee = User::factory()->employee()->create(['stripe_id' => 'cus_user_' . uniqid()]);
     $this->company = Company::factory()->create(['stripe_id' => 'cus_company_' . uniqid()]);

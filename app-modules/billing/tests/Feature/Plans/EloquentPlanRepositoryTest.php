@@ -13,23 +13,23 @@ it('should be an instance of PlanRepository', function (): void {
     expect($repository)->toBeInstanceOf(PlanRepository::class);
 });
 
-it('all() returns only barte plans', function (): void {
-    $bartePlan = Plan::factory()->active()->barte()->create();
-    Price::factory()->for($bartePlan, 'plan')->create();
+it('all() returns only plans sold through checkout', function (): void {
+    $stripePlan = Plan::factory()->active()->stripe()->create();
+    Price::factory()->for($stripePlan, 'plan')->create();
 
     Plan::factory()->active()->contractual()->create();
 
     $repository = new EloquentPlanRepository;
-    $plans = $repository->all();
+    $plans = collect($repository->all());
 
     expect($plans)->toHaveCount(1);
-    expect($plans[0])->toBeInstanceOf(PlanEntity::class);
-    expect($plans[0]->productId)->toBe($bartePlan->provider_product_id);
-})->skip();
+    expect($plans->first())->toBeInstanceOf(PlanEntity::class);
+    expect($plans->first()->productId)->toBe($stripePlan->provider_product_id);
+});
 
-it('getPlansFor() returns only barte plans', function (): void {
-    $bartePlan = Plan::factory()->active()->barte()->state(['type' => BillableTypeEnum::User])->create();
-    Price::factory()->for($bartePlan, 'plan')->create();
+it('getPlansFor() returns only plans sold through checkout', function (): void {
+    $stripePlan = Plan::factory()->active()->stripe()->state(['type' => BillableTypeEnum::User])->create();
+    Price::factory()->for($stripePlan, 'plan')->create();
 
     Plan::factory()->active()->contractual()->state(['type' => BillableTypeEnum::User])->create();
 
@@ -37,8 +37,8 @@ it('getPlansFor() returns only barte plans', function (): void {
     $plans = $repository->getPlansFor('user');
 
     expect($plans)->toHaveCount(1);
-    expect($plans->first()->productId)->toBe($bartePlan->provider_product_id);
-})->skip();
+    expect($plans->first()->productId)->toBe($stripePlan->provider_product_id);
+});
 
 it('all() leaves out a retired provider plan that reuses an active slug', function (): void {
     $stripePlan = Plan::factory()->active()->stripe()->state(['slug' => 'pro'])->create();

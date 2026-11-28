@@ -8,9 +8,7 @@
 	"autoload": {
 		"psr-4": {
 			"TresPontosTech\\IntegrationStripe\\": "src/",
-			"TresPontosTech\\IntegrationStripe\\Tests\\": "tests/",
-			"TresPontosTech\\IntegrationStripe\\Database\\Factories\\": "database/factories/",
-			"TresPontosTech\\IntegrationStripe\\Database\\Seeders\\": "database/seeders/"
+			"TresPontosTech\\IntegrationStripe\\Tests\\": "tests/"
 		}
 	},
 	"minimum-stability": "stable",

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TresPontosTech\IntegrationStripe\Testing;
 
 use Stripe\Checkout\Session;
+use Stripe\StripeClient;
 use Stripe\Subscription;
 use Throwable;
 use TresPontosTech\IntegrationStripe\DTO\CheckoutSessionDTO;
@@ -53,7 +54,10 @@ final class FakeStripeApi extends StripeApi
 
     private int $sequence = 0;
 
-    public function __construct() {}
+    public function __construct()
+    {
+        parent::__construct(new StripeClient);
+    }
 
     public function createCustomer(array $params): string
     {

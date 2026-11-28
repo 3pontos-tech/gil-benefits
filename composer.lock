@@ -387,7 +387,7 @@
             "dist": {
                 "type": "path",
                 "url": "app-modules/integration-stripe",
-                "reference": "e26fdaf898606b7d9c764c74856827d7cd914dfb"
+                "reference": "90037beb584b82e306b75d6b21874d6f1184dd20"
             },
             "type": "library",
             "extra": {
@@ -400,9 +400,7 @@
             "autoload": {
                 "psr-4": {
                     "TresPontosTech\\IntegrationStripe\\": "src/",
-                    "TresPontosTech\\IntegrationStripe\\Tests\\": "tests/",
-                    "TresPontosTech\\IntegrationStripe\\Database\\Factories\\": "database/factories/",
-                    "TresPontosTech\\IntegrationStripe\\Database\\Seeders\\": "database/seeders/"
+                    "TresPontosTech\\IntegrationStripe\\Tests\\": "tests/"
                 }
             },
             "license": [
