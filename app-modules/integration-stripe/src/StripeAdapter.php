@@ -6,7 +6,6 @@ namespace TresPontosTech\IntegrationStripe;
 
 use App\Models\Users\User;
 use Illuminate\Support\Str;
-use TresPontosTech\Billing\Core\Actions\CreateBillingCustomer;
 use TresPontosTech\Billing\Core\Contracts\BillingContract;
 use TresPontosTech\Billing\Core\Contracts\SupportsCheckoutDiscount;
 use TresPontosTech\Billing\Core\Contracts\SupportsLimitedDurationDiscount;
@@ -18,6 +17,7 @@ use TresPontosTech\Billing\Core\DTOs\CreateBillingCustomerDto;
 use TresPontosTech\Billing\Core\DTOs\SubscriptionDTO;
 use TresPontosTech\Billing\Core\Enums\BillingProviderEnum;
 use TresPontosTech\Billing\Core\Enums\SeatPricingTierEnum;
+use TresPontosTech\Billing\Core\Events\Customer\BillingCustomerRegistered;
 use TresPontosTech\Billing\Core\Events\Subscription\SubscriptionCreated;
 use TresPontosTech\Billing\Core\Models\BillingCustomer;
 use TresPontosTech\Billing\Core\Models\Price;
@@ -156,6 +156,10 @@ final readonly class StripeAdapter implements BillingContract, SupportsCheckoutD
             ->each(fn (string $subscriptionId) => $this->api->cancelAtPeriodEnd($subscriptionId));
     }
 
+    /**
+     * Reads the stored id back after registering: when two checkouts race, billing keeps the
+     * first customer, and both checkouts must charge that one.
+     */
     private function customerFor(Company|User $billable): string
     {
         $customerId = BillingCustomer::getProviderCustomerId($billable, BillingProviderEnum::Stripe);
@@ -173,11 +177,11 @@ final readonly class StripeAdapter implements BillingContract, SupportsCheckoutD
             ],
         ]));
 
-        resolve(CreateBillingCustomer::class)->handle(
+        event(new BillingCustomerRegistered(
             CreateBillingCustomerDto::make($billable, BillingProviderEnum::Stripe, $customerId),
-        );
+        ));
 
-        return $customerId;
+        return BillingCustomer::getProviderCustomerId($billable, BillingProviderEnum::Stripe) ?? $customerId;
     }
 
     private function subscriptionLineItem(Price $price, CheckoutData $data): CheckoutLineItemDTO

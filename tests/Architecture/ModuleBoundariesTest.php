@@ -72,6 +72,13 @@ foreach ($domain as $module) {
         ->not->toUse(['Laravel\Cashier', 'Stripe']);
 }
 
+arch('integration-stripe reaches domain modules through events, not their actions')
+    ->expect('TresPontosTech\IntegrationStripe')
+    ->not->toUse([
+        'TresPontosTech\Billing\Core\Actions',
+        ...array_map(fn (string $module): string => $module . '\Actions', $domain),
+    ]);
+
 foreach ([...$domain, ...$integration] as $module) {
     arch($module . ' does not import presentation modules')
         ->expect($module)
