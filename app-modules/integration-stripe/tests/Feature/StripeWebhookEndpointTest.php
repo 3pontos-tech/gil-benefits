@@ -5,9 +5,12 @@ declare(strict_types=1);
 use App\Enums\InboundWebhookSourceEnum;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
+use Laravel\Nightwatch\Http\Middleware\Sample;
 use TresPontosTech\IntegrationStripe\Jobs\HandleStripeWebhookJob;
 
+use function Pest\Laravel\assertDatabaseCount;
 use function Pest\Laravel\assertDatabaseHas;
 use function Pest\Laravel\call;
 
@@ -54,6 +57,7 @@ it('accepts a signed event, stores it and queues it', function (): void {
 it('refuses an event that is not signed with our secret', function (?string $signature): void {
     postStripeWebhook(stripeWebhookBody(), $signature)->assertUnauthorized();
 
+    assertDatabaseCount('inbound_webhooks', 0);
     Queue::assertNothingPushed();
 })->with([
     'no signature' => [null],
@@ -66,4 +70,11 @@ it('refuses every event while the secret is not configured', function (): void {
     $body = stripeWebhookBody();
 
     postStripeWebhook($body, stripeSignature($body, '', Date::now()->getTimestamp()))->assertUnauthorized();
+
+    assertDatabaseCount('inbound_webhooks', 0);
+    Queue::assertNothingPushed();
+});
+
+it('records every webhook request in Nightwatch, whatever the sample rate', function (): void {
+    expect(Route::getRoutes()->getByName('webhooks.stripe')?->gatherMiddleware())->toContain(Sample::always());
 });

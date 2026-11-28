@@ -190,6 +190,34 @@ it('waits for a Pix credit purchase that is not paid yet', function (): void {
     Event::assertNotDispatched(OrderCreditPurchased::class);
 });
 
+it('ignores a paid session that has no credit order', function (): void {
+    Event::fake([OrderCreditPurchased::class]);
+    $this->api->sessions['cs_unknown'] = ['mode' => 'payment', 'payment_status' => 'paid'];
+
+    handleStripeEvent('checkout.session.completed', 'cs_unknown');
+
+    Event::assertNotDispatched(OrderCreditPurchased::class);
+});
+
+it('leaves the row as it was when Stripe reports a status we do not map', function (): void {
+    stripeSubscription($this->api, 'paused');
+
+    handleStripeEvent('customer.subscription.updated', 'sub_1');
+
+    $row = Subscription::query()->sole();
+    expect($row->stripe_id)->toBe('checkout_ref_1')
+        ->and($row->stripe_status)->toBe('pending');
+});
+
+it('ignores an event type it does not handle without reading Stripe', function (): void {
+    $this->api->nextReadFails = new RuntimeException('Stripe must not be read');
+
+    handleStripeEvent('invoice.paid', 'in_1');
+
+    expect($this->api->nextReadFails)->not->toBeNull()
+        ->and(Subscription::query()->sole()->stripe_status)->toBe('pending');
+});
+
 it('does not let a stale read put an active subscription back to pending', function (): void {
     Sleep::fake(syncWithCarbon: true);
     stripeSubscription($this->api, 'incomplete');

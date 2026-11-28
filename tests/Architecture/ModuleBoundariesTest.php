@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Models\Users\User;
 use Filament\Panel;
 use TresPontosTech\Billing\Core\Actions\ResolveQuotaAllowance;
 use TresPontosTech\Tenant\Models\Traits\HasTenant;
@@ -71,6 +72,10 @@ foreach ($domain as $module) {
         ->expect($module)
         ->not->toUse(['Laravel\Cashier', 'Stripe']);
 }
+
+arch('the user model does not talk to a payment gateway SDK')
+    ->expect(User::class)
+    ->not->toUse(['Laravel\Cashier', 'Stripe']);
 
 arch('integration-stripe reaches domain modules through events, not their actions')
     ->expect('TresPontosTech\IntegrationStripe')
