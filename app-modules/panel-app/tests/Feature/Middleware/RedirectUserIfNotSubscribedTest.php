@@ -122,7 +122,7 @@ it('redirects employee to subscription page when company is active but employee 
         ->and($response->headers->get('Location'))->toContain('available-subscriptions');
 });
 
-it('lets an employee without a plan into the checkout', function (): void {
+it('lets an employee without a plan into the purchase journey', function (string $page): void {
     $this->company->subscriptions()->create([
         'type' => 'company',
         'stripe_id' => 'sub_company_active_' . uniqid(),
@@ -131,13 +131,13 @@ it('lets an employee without a plan into the checkout', function (): void {
     $plan = Plan::factory()->active()->stripe()->state(['type' => BillableTypeEnum::User])->create(['slug' => 'user-gold']);
     Price::factory()->for($plan, 'plan')->create();
 
-    $request = Request::create('/app/' . $this->company->slug . '/checkout');
+    $request = Request::create('/app/' . $this->company->slug . '/' . $page);
     $request->setRouteResolver(fn () => resolve(Router::class)->getRoutes()->match($request));
 
     $response = $this->middleware->handle($request, $this->next);
 
     expect($response->getContent())->toBe('ok');
-});
+})->with(['subscribe', 'checkout']);
 
 it('allows access when both company and employee have active subscriptions', function (): void {
     $this->company->subscriptions()->create([

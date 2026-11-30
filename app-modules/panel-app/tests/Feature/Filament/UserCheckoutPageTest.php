@@ -19,6 +19,7 @@ use TresPontosTech\IntegrationStripe\StripeApi;
 use TresPontosTech\IntegrationStripe\Testing\FakeStripeApi;
 use TresPontosTech\PanelApp\Filament\Pages\UserCheckoutPage;
 use TresPontosTech\PanelApp\Filament\Pages\UserDashboard;
+use TresPontosTech\PanelApp\Filament\Pages\UserSubscribePage;
 use TresPontosTech\PanelApp\Filament\Pages\UserSubscriptionPage;
 
 use function Pest\Livewire\livewire;
@@ -127,7 +128,7 @@ it('moves on only once the webhook activated the subscription', function (): voi
 it('is where the plan list sends every purchase', function (): void {
     livewire(UserSubscriptionPage::class)
         ->call('checkout', $this->plan->slug)
-        ->assertRedirect(UserCheckoutPage::getUrl(['plan' => $this->plan->slug]));
+        ->assertRedirect(UserSubscribePage::getUrl(['plan' => $this->plan->slug]));
 
     expect($this->api->checkoutSessions)->toBeEmpty();
 });
@@ -141,7 +142,7 @@ it('carries the coupon chosen in the plan list and charges it through Stripe', f
 
     livewire(UserSubscriptionPage::class)
         ->call('checkout', $this->plan->slug, $offerKey)
-        ->assertRedirect(UserCheckoutPage::getUrl(['plan' => $this->plan->slug, 'offer' => $offerKey]));
+        ->assertRedirect(UserSubscribePage::getUrl(['plan' => $this->plan->slug, 'offer' => $offerKey]));
 
     livewire(UserCheckoutPage::class, ['plan' => $this->plan->slug, 'offer' => $offerKey])
         ->assertSee('175,00')

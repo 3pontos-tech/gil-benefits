@@ -115,7 +115,7 @@ class UserSubscriptionPage extends Page
         $this->selectedPlanSlug = $planSlug;
 
         if (resolve(BillingManager::class)->getDriver($plan->provider) instanceof SupportsEmbeddedCheckout) {
-            $this->redirect(UserCheckoutPage::getUrl(array_filter(['plan' => $plan->slug, 'offer' => $offerKey])));
+            $this->redirect(UserSubscribePage::getUrl(array_filter(['plan' => $plan->slug, 'offer' => $offerKey])));
 
             return;
         }

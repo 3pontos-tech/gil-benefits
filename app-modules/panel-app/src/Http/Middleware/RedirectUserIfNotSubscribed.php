@@ -27,8 +27,8 @@ readonly class RedirectUserIfNotSubscribed
      *
      * Empresa sem plano nem assinatura vai para a página que explica a situação, porque o
      * colaborador não resolve a cobrança sozinho (ÉPICO 56); quem precisa de plano próprio vai
-     * para a vitrine. O checkout fica aberto junto com a vitrine: é por ele que a pessoa sai
-     * da situação.
+     * para a vitrine. A jornada de compra e o checkout ficam abertos junto com a vitrine: é por
+     * eles que a pessoa sai da situação.
      */
     public function handle(Request $request, Closure $next): Response
     {
@@ -51,7 +51,7 @@ readonly class RedirectUserIfNotSubscribed
 
         $allowedRoutes = $access === BenefitAccessEnum::CompanyPlanInactive
             ? ['filament.app.pages.company-plan-inactive']
-            : ['filament.app.pages.available-subscriptions', 'filament.app.pages.checkout'];
+            : ['filament.app.pages.available-subscriptions', 'filament.app.pages.subscribe', 'filament.app.pages.checkout'];
 
         if ($request->routeIs(...$allowedRoutes)) {
             return $next($request);

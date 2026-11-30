@@ -14,23 +14,16 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Throwable;
-use TresPontosTech\Billing\Core\BillingManager;
-use TresPontosTech\Billing\Core\Contracts\BillingContract;
-use TresPontosTech\Billing\Core\Contracts\SupportsEmbeddedCheckout;
 use TresPontosTech\Billing\Core\DTOs\CheckoutData;
 use TresPontosTech\Billing\Core\DTOs\CheckoutDiscount;
 use TresPontosTech\Billing\Core\DTOs\EmbeddedPayment;
 use TresPontosTech\Billing\Core\DTOs\PixPayer;
 use TresPontosTech\Billing\Core\Entities\PlanEntity;
-use TresPontosTech\Billing\Core\Entities\PriceEntity;
-use TresPontosTech\Billing\Core\Enums\PriceAudienceEnum;
-use TresPontosTech\Billing\Core\Repositories\PlanRepository;
-use TresPontosTech\Company\Models\Company;
-use TresPontosTech\Discounts\Actions\ListAvailableDiscounts;
 use TresPontosTech\Discounts\Actions\ReserveDiscountRedemption;
 use TresPontosTech\Discounts\DTOs\DiscountOffer;
 use TresPontosTech\Discounts\Enums\DiscountRedemptionStatusEnum;
 use TresPontosTech\Discounts\Models\DiscountRedemption;
+use TresPontosTech\PanelApp\Filament\Concerns\ResolvesCheckoutPlan;
 
 /**
  * Checkout inside the panel: card fields from Stripe.js, Pix drawn by us. The page never
@@ -38,6 +31,8 @@ use TresPontosTech\Discounts\Models\DiscountRedemption;
  */
 class UserCheckoutPage extends Page
 {
+    use ResolvesCheckoutPlan;
+
     protected static ?string $slug = 'checkout';
 
     /** Bare layout: the journey has its own header and footer, not the panel's. */
@@ -109,8 +104,8 @@ class UserCheckoutPage extends Page
             'buyerEmail' => (string) $user->email,
             'buyerTaxIdEnding' => substr((string) preg_replace('/\D/', '', (string) $user->detail?->tax_id), -2),
             'buyerPhone' => $user->detail?->phone_number,
-            'nextChargeOn' => now()->addMonthNoOverflow(),
             'plansUrl' => UserSubscriptionPage::getUrl(),
+            'backUrl' => UserSubscribePage::getUrl(array_filter(['plan' => $this->plan, 'offer' => $this->offer, 'step' => UserSubscribePage::STEP_COMMITMENT])),
             'dashboardUrl' => UserDashboard::getUrl(),
             'anamneseCompleted' => $user->anamnese?->isComplete() === true,
         ];
@@ -274,20 +269,6 @@ class UserCheckoutPage extends Page
         ) : null;
     }
 
-    private function selectedOffer(PlanEntity $plan): ?DiscountOffer
-    {
-        if (blank($this->offer)) {
-            return null;
-        }
-
-        /** @var User $user */
-        $user = auth()->user();
-
-        return resolve(ListAvailableDiscounts::class)
-            ->handle($user, $plan, $this->audience(), $this->driver($plan))
-            ->first(fn (DiscountOffer $candidate): bool => $candidate->key === $this->offer);
-    }
-
     private function checkoutData(PlanEntity $plan, ?CheckoutDiscount $discount): CheckoutData
     {
         return new CheckoutData(
@@ -303,55 +284,5 @@ class UserCheckoutPage extends Page
             metadata: ['model' => (string) Relation::getMorphAlias(User::class)],
             discount: $discount,
         );
-    }
-
-    /**
-     * A driver that cannot pay inside our page has no checkout here: the plan list keeps
-     * sending the buyer to the hosted one.
-     */
-    private function driver(PlanEntity $plan): BillingContract&SupportsEmbeddedCheckout
-    {
-        $driver = resolve(BillingManager::class)->getDriver($plan->provider);
-
-        abort_unless($driver instanceof SupportsEmbeddedCheckout, 404);
-
-        return $driver;
-    }
-
-    private function checkoutPlan(): PlanEntity
-    {
-        $audience = $this->audience();
-
-        $plans = resolve(PlanRepository::class)
-            ->getCheckoutPlansFor('user')
-            ->filter(fn (PlanEntity $plan): bool => $plan->prices->contains(
-                fn (PriceEntity $price): bool => $price->audience === $audience
-            ));
-
-        $plan = $plans->firstWhere('slug', $this->plan) ?? $plans->first();
-
-        abort_unless($plan instanceof PlanEntity, 404);
-
-        return $plan;
-    }
-
-    /**
-     * Same rule as the plan list: never the price of the other audience, even as a fallback.
-     */
-    private function priceFor(PlanEntity $plan): PriceEntity
-    {
-        $audience = $this->audience();
-
-        return $plan->prices->firstOrFail(fn (PriceEntity $price): bool => $price->audience === $audience);
-    }
-
-    private function audience(): PriceAudienceEnum
-    {
-        /** @var Company|null $tenant */
-        $tenant = filament()->getTenant();
-
-        return $tenant?->subsidizesEmployees() ?? true
-            ? PriceAudienceEnum::Subsidized
-            : PriceAudienceEnum::Standalone;
     }
 }

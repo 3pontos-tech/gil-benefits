@@ -1,4 +1,4 @@
-@php use Illuminate\Support\Carbon; use Illuminate\Support\Number; use TresPontosTech\Discounts\DTOs\DiscountOffer; @endphp
+@php use Illuminate\Support\Number; use TresPontosTech\Discounts\DTOs\DiscountOffer; @endphp
 @props([
     'planName',
     'priceInCents',
@@ -8,15 +8,14 @@
     'buyerEmail' => '',
     'buyerTaxIdEnding' => '',
     'buyerPhone' => null,
-    'nextChargeOn' => null,
     'plansUrl' => '#',
+    'backUrl' => '#',
     'dashboardUrl' => '#',
     'anamneseCompleted' => false,
 ])
 
 @php
     /** @var DiscountOffer|null $coupon */
-    /** @var Carbon $nextChargeOn */
     $amountDueCents = $coupon?->discountedAmountCents ?? $priceInCents;
     $money = fn (int $cents): string => Number::currency($cents / 100, 'BRL', 'pt_BR');
     $pixGenerated = $this->pix !== null;
@@ -288,7 +287,7 @@
                                     <p x-show="cardError" x-text="cardError" class="text-sm text-[#E00339]"></p>
 
                                     <div class="grid grid-cols-2 gap-3">
-                                        <a href="{{ $plansUrl }}" class="flex h-[52px] items-center justify-center rounded-[6px] border border-[#D4D4D8] bg-white text-sm font-bold">Voltar</a>
+                                        <a href="{{ $backUrl }}" class="flex h-[52px] items-center justify-center rounded-[6px] border border-[#D4D4D8] bg-white text-sm font-bold">Voltar</a>
                                         <button type="submit" :disabled="paying || ! loaded"
                                             class="h-[52px] rounded-[6px] bg-[#E00339] text-sm font-bold text-white disabled:opacity-60">
                                             <span x-show="! paying">Finalizar Compra</span>
@@ -318,7 +317,7 @@
                                         </ol>
                                         <p class="text-xs text-[#71717A]">O código vale por 30 minutos.</p>
                                         <div class="grid grid-cols-2 gap-3">
-                                            <a href="{{ $plansUrl }}" class="flex h-[52px] items-center justify-center rounded-[6px] border border-[#D4D4D8] bg-white text-sm font-bold">Voltar</a>
+                                            <a href="{{ $backUrl }}" class="flex h-[52px] items-center justify-center rounded-[6px] border border-[#D4D4D8] bg-white text-sm font-bold">Voltar</a>
                                             <button type="button" wire:click="generatePix" wire:loading.attr="disabled"
                                                 class="h-[52px] rounded-[6px] bg-[#E00339] text-sm font-bold text-white disabled:opacity-60">
                                                 Gerar Pix
@@ -356,7 +355,7 @@
                                                 <p class="text-sm text-[#E00339]" x-show="secondsLeft === 0" x-cloak>Este Pix expirou.</p>
                                             </div>
                                         </div>
-                                        <a href="{{ $plansUrl }}" class="flex h-[52px] w-1/2 items-center justify-center rounded-[6px] border border-[#D4D4D8] bg-white text-sm font-bold">Voltar</a>
+                                        <a href="{{ $backUrl }}" class="flex h-[52px] w-1/2 items-center justify-center rounded-[6px] border border-[#D4D4D8] bg-white text-sm font-bold">Voltar</a>
                                     @endif
                                 </div>
                             </div>
@@ -398,16 +397,6 @@
                                     {{ $money($amountDueCents) }}
                                 </p>
                             </div>
-                            <div class="flex items-start justify-between gap-2">
-                                <div class="flex gap-3">
-                                    <span class="mt-1 h-2.5 w-2.5 shrink-0 rounded-full border border-[#E00339]"></span>
-                                    <div>
-                                        <p class="font-bold">A partir de {{ $nextChargeOn->format('d/m') }}</p>
-                                        <p class="text-xs text-[#52525B]" x-text="method === 'pix' ? 'Todo mês, cobrança via Pix' : 'Todo mês, no mesmo cartão'">Todo mês, no mesmo cartão</p>
-                                    </div>
-                                </div>
-                                <p class="whitespace-nowrap font-bold">{{ $money($priceInCents) }}<span class="text-xs font-normal">/mês</span></p>
-                            </div>
                         </div>
                     </div>
 
@@ -438,7 +427,7 @@
     </main>
 
     <footer class="flex flex-col gap-4 px-6 pb-6 sm:px-16 lg:flex-row lg:items-center">
-        <a href="{{ $plansUrl }}" class="flex items-center gap-2 text-sm font-bold">
+        <a href="{{ $backUrl }}" class="flex items-center gap-2 text-sm font-bold">
             <x-filament::icon icon="heroicon-o-arrow-left" class="h-4 w-4" /> Voltar
         </a>
         <div class="h-0.5 flex-1 bg-[#E4E4E7] lg:mx-8">
