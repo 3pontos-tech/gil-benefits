@@ -10,15 +10,7 @@
     ];
 @endphp
 
-<header class="flex items-center justify-between px-6 py-6 sm:px-16">
-    <x-logo color="dark" class="!h-7" />
-    <div class="hidden items-center gap-4 text-xs font-medium uppercase tracking-[0.2em] text-[#3F3F46] sm:flex">
-        <span>Ato III</span>
-        <span class="h-px w-6 bg-[#A1A1AA]"></span>
-        <span>O começo</span>
-    </div>
-    <span class="w-12"></span>
-</header>
+<x-checkout.header act="Ato III" title="O começo" />
 
 <main class="grid flex-1 items-center gap-12 px-6 pb-10 sm:px-16 lg:grid-cols-[1fr_400px] lg:px-28">
     <section>

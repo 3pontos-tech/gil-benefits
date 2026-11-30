@@ -62,7 +62,10 @@ class Subscription extends Model
      */
     public const string STATUS_DEFAULTER = 'defaulter';
 
-    public const array STATUSES_WITHOUT_ACCESS = ['pending', 'inactive'];
+    /** Opened by a checkout and not paid yet; only the webhook moves it on. */
+    public const string STATUS_PENDING = 'pending';
+
+    public const array STATUSES_WITHOUT_ACCESS = [self::STATUS_PENDING, 'inactive'];
 
     /**
      * Statuses of a subscription that never started to count. Unlike
@@ -71,7 +74,7 @@ class Subscription extends Model
      * rows exist since checkout, before any payment, so theirs is not. `incomplete` and
      * `incomplete_expired` are raw gateway statuses that older rows still hold.
      */
-    public const array STATUSES_NEVER_ACTIVATED = ['pending', 'incomplete', 'incomplete_expired'];
+    public const array STATUSES_NEVER_ACTIVATED = [self::STATUS_PENDING, 'incomplete', 'incomplete_expired'];
 
     protected $fillable = [
         'subscriptionable_type',

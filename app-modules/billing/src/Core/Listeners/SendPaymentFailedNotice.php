@@ -40,6 +40,6 @@ final class SendPaymentFailedNotice implements ShouldQueue
 
         $plan = $subscription->plan;
 
-        Mail::to($user)->send(new PaymentFailedMail($user, $plan instanceof Plan ? $plan->name : 'Flamma'));
+        Mail::to($user)->send(new PaymentFailedMail($user, $plan instanceof Plan ? $plan->name : (string) config('app.name')));
     }
 }

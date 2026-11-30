@@ -9,6 +9,7 @@ use Stripe\PaymentIntent;
 use Stripe\StripeClient;
 use Stripe\Subscription;
 use Throwable;
+use TresPontosTech\Billing\Core\Models\Price;
 use TresPontosTech\IntegrationStripe\DTO\CheckoutSessionDTO;
 use TresPontosTech\IntegrationStripe\DTO\CouponDTO;
 use TresPontosTech\IntegrationStripe\DTO\CreditPaymentDTO;
@@ -64,6 +65,12 @@ final class FakeStripeApi extends StripeApi
 
     /** @var list<CreditPaymentDTO> */
     public array $createdPaymentIntents = [];
+
+    /** Thrown once by the next subscription or payment created, to exercise rollbacks. */
+    public ?Throwable $nextWriteFails = null;
+
+    /** Answers the next Pix confirmation without a QR code, as Stripe would on an error. */
+    public bool $nextPixWithoutQrCode = false;
 
     /** Thrown once by the next read, to exercise retries. */
     public ?Throwable $nextReadFails = null;
@@ -129,10 +136,15 @@ final class FakeStripeApi extends StripeApi
      * The subscription is kept in `$subscriptions` as Stripe would answer it, with an open
      * first invoice, so a later read finds it.
      */
+    /**
+     * The first invoice charges what the catalog price says, as Stripe would.
+     */
     public function createSubscription(SubscriptionPaymentDTO $subscription): Subscription
     {
+        $this->failWriteIfAsked();
         $this->createdSubscriptions[] = $subscription;
         $id = 'sub_fake' . $this->next();
+        $amountCents = $this->catalogAmountCents($subscription);
 
         $this->subscriptions[$id] = [
             'status' => 'incomplete',
@@ -145,8 +157,8 @@ final class FakeStripeApi extends StripeApi
                 'id' => 'in_' . $id,
                 'number' => 'FAKE-0001',
                 'hosted_invoice_url' => 'https://invoice.stripe.test/in_' . $id,
-                'amount_due' => 25000,
-                'amount_paid' => 25000,
+                'amount_due' => $amountCents,
+                'amount_paid' => $amountCents,
                 'status_transitions' => ['paid_at' => now()->getTimestamp()],
                 'confirmation_secret' => ['type' => 'payment_intent', 'client_secret' => 'pi_' . $id . '_secret_fake'],
             ],
@@ -167,7 +179,7 @@ final class FakeStripeApi extends StripeApi
 
     public function nextInvoiceAmount(string $subscriptionId): int
     {
-        return 25000;
+        return (int) ($this->subscriptions[$subscriptionId]['latest_invoice']['amount_due'] ?? 0);
     }
 
     public function invoicePaymentIntent(string $invoiceId): PaymentIntent
@@ -187,6 +199,7 @@ final class FakeStripeApi extends StripeApi
 
     public function createPaymentIntent(CreditPaymentDTO $payment): PaymentIntent
     {
+        $this->failWriteIfAsked();
         $this->createdPaymentIntents[] = $payment;
         $id = 'pi_fake' . $this->next();
 
@@ -211,9 +224,20 @@ final class FakeStripeApi extends StripeApi
         return PaymentIntent::constructFrom($this->paymentIntents[$id] + ['id' => $id]);
     }
 
+    public function retrievePaymentIntentForReceipt(string $id): PaymentIntent
+    {
+        return $this->retrievePaymentIntent($id);
+    }
+
     public function confirmPix(string $paymentIntentId, PixConfirmationDTO $confirmation): PaymentIntent
     {
         $this->pixConfirmations[] = ['payment_intent' => $paymentIntentId, 'confirmation' => $confirmation];
+
+        if ($this->nextPixWithoutQrCode) {
+            $this->nextPixWithoutQrCode = false;
+
+            return PaymentIntent::constructFrom(['id' => $paymentIntentId, 'status' => 'requires_payment_method']);
+        }
 
         return PaymentIntent::constructFrom([
             'id' => $paymentIntentId,
@@ -247,6 +271,21 @@ final class FakeStripeApi extends StripeApi
         $this->prices[] = ['product' => $productId, 'unit_amount' => $unitAmount, 'currency' => $currency, 'metadata' => $metadata];
 
         return 'price_fake' . $this->next();
+    }
+
+    private function catalogAmountCents(SubscriptionPaymentDTO $subscription): int
+    {
+        $unitAmount = Price::query()->where('provider_price_id', $subscription->lineItem->priceId)->value('unit_amount_decimal');
+
+        return (int) ($unitAmount ?? $subscription->lineItem->unitAmountCents ?? 0) * $subscription->lineItem->quantity;
+    }
+
+    private function failWriteIfAsked(): void
+    {
+        $error = $this->nextWriteFails;
+        $this->nextWriteFails = null;
+
+        throw_if($error instanceof Throwable, $error);
     }
 
     private function failIfAsked(): void

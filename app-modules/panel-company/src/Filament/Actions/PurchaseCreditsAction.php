@@ -15,6 +15,7 @@ use TresPontosTech\Billing\Core\Contracts\SupportsEmbeddedCheckout;
 use TresPontosTech\Company\Models\Company;
 use TresPontosTech\Credits\Contracts\SupportsCreditPurchase;
 use TresPontosTech\Credits\Contracts\SupportsEmbeddedCreditPurchase;
+use TresPontosTech\Credits\Models\CreditOrder;
 use TresPontosTech\PanelCompany\Filament\Pages\CompanyCreditCheckoutPage;
 use TresPontosTech\PanelCompany\Filament\Pages\CompanyCreditPage;
 
@@ -38,6 +39,7 @@ class PurchaseCreditsAction extends Action
                     ->numeric()
                     ->integer()
                     ->minValue(1)
+                    ->maxValue(CreditOrder::MAX_QUANTITY)
                     ->required(),
             ]);
 

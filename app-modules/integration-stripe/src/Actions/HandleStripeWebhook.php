@@ -164,7 +164,7 @@ final readonly class HandleStripeWebhook
                 'inactive',
                 $this->timestamp($stripeSubscription->ended_at ?? $occurredAt),
             )),
-            'incomplete' => new SubscriptionCreated($this->dto($row, $stripeSubscription, 'pending', null)),
+            'incomplete' => new SubscriptionCreated($this->dto($row, $stripeSubscription, Subscription::STATUS_PENDING, null)),
             default => null,
         };
 

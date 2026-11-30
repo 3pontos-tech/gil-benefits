@@ -27,18 +27,7 @@
             'anamneseCompleted' => $anamneseCompleted,
         ])
     @else
-    <header class="flex items-center justify-between px-4 py-5 sm:px-16 sm:py-6">
-        <x-logo color="dark" class="!h-6 sm:!h-7" />
-        <div class="flex items-center gap-4 text-xs font-bold uppercase tracking-[0.2em] text-[#3F3F46]">
-            <span>Ato II</span>
-            <span class="hidden h-px w-6 bg-[#A1A1AA] sm:block"></span>
-            <span class="hidden sm:inline">O compromisso</span>
-        </div>
-        <a href="{{ $plansUrl }}" class="flex items-center gap-2 text-sm font-bold">
-            Sair
-            <x-filament::icon icon="heroicon-o-x-mark" class="h-4 w-4" />
-        </a>
-    </header>
+    <x-checkout.header act="Ato II" title="O compromisso" :exit-url="$plansUrl" />
 
     <main class="grid flex-1 gap-6 px-4 pb-10 sm:gap-10 sm:px-16 lg:grid-cols-[280px_1fr]">
         <section class="pt-2 lg:pt-16">
@@ -68,16 +57,7 @@
         </section>
 
         <section class="min-w-0 border border-[#E4E4E7] bg-white p-2 sm:p-3">
-            <div class="flex items-center justify-between bg-black px-4 py-4 sm:px-6 sm:py-5">
-                <x-logo color="white" class="!h-6 sm:!h-7" />
-                <div class="flex items-center gap-2 border border-[#52525B] px-3 py-2 text-[10px] font-medium uppercase leading-tight text-white">
-                    <x-filament::icon icon="heroicon-o-credit-card" class="h-4 w-4" />
-                    <span class="hidden sm:inline">Pagamento<br><span class="text-[#A1A1AA]">100% seguro</span></span>
-                </div>
-            </div>
-            <div class="bg-[#E00339] px-4 py-3 text-center text-[11px] font-bold uppercase tracking-[0.15em] text-white sm:px-6 sm:text-xs">
-                Garanta seu acesso agora e comece a implementar hoje mesmo
-            </div>
+            <x-checkout.brand-bar>Garanta seu acesso agora e comece a implementar hoje mesmo</x-checkout.brand-bar>
 
             <div class="mt-3 border border-[#E4E4E7] xl:hidden">
                 <button type="button" @click="summaryOpen = ! summaryOpen" :aria-expanded="summaryOpen"
@@ -164,11 +144,7 @@
                                 </div>
                             </form>
                         @elseif ($this->awaitingConfirmation && ! $pixGenerated)
-                            <div wire:poll.3000ms="checkPaymentStatus" class="flex flex-col items-center gap-4 py-16 text-center">
-                                <x-filament::loading-indicator class="h-10 w-10 text-[#E00339]" />
-                                <h2 class="text-xl font-bold">Estamos confirmando seu pagamento</h2>
-                                <p class="text-sm text-[#71717A]">Assim que o banco confirmar, esta página avança sozinha.</p>
-                            </div>
+                            <x-checkout.awaiting>Assim que o banco confirmar, esta página avança sozinha.</x-checkout.awaiting>
                         @elseif (blank($publishableKey))
                             <div class="py-16 text-center">
                                 <h2 class="text-xl font-bold">O pagamento não está disponível agora</h2>
@@ -234,7 +210,3 @@
     </footer>
     @endif
 </div>
-
-@assets
-    <script src="https://js.stripe.com/v3/"></script>
-@endassets

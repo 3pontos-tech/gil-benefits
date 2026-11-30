@@ -34,6 +34,7 @@ use TresPontosTech\Billing\Core\Events\Customer\BillingCustomerRegistered;
 use TresPontosTech\Billing\Core\Events\Subscription\SubscriptionCreated;
 use TresPontosTech\Billing\Core\Models\BillingCustomer;
 use TresPontosTech\Billing\Core\Models\Price;
+use TresPontosTech\Billing\Core\Models\Subscriptions\Subscription;
 use TresPontosTech\Company\Models\Company;
 use TresPontosTech\Credits\Contracts\SupportsCreditPurchase;
 use TresPontosTech\Credits\Contracts\SupportsEmbeddedCreditPurchase;
@@ -101,7 +102,7 @@ final readonly class StripeAdapter implements BillingContract, SupportsCheckoutD
             billableType: $billable->getMorphClass(),
             billableId: $billable->getKey(),
             subscriptionExternalId: $reference,
-            status: 'pending',
+            status: Subscription::STATUS_PENDING,
             planExternalId: $price->provider_price_id,
             planSlug: $price->plan->slug,
             quantity: $data->quantity,
@@ -159,7 +160,7 @@ final readonly class StripeAdapter implements BillingContract, SupportsCheckoutD
             billableType: $billable->getMorphClass(),
             billableId: $billable->getKey(),
             subscriptionExternalId: $subscription->id,
-            status: 'pending',
+            status: Subscription::STATUS_PENDING,
             planExternalId: $price->provider_price_id,
             planSlug: $price->plan->slug,
             quantity: $data->quantity,
@@ -240,7 +241,7 @@ final readonly class StripeAdapter implements BillingContract, SupportsCheckoutD
 
         $row = $billable->subscriptions()->where('stripe_id', $paymentReference)->firstOrFail();
 
-        if ($row->stripe_status !== 'pending') {
+        if ($row->stripe_status !== Subscription::STATUS_PENDING) {
             return $row->valid() ? EmbeddedPaymentStateEnum::Processing : EmbeddedPaymentStateEnum::Closed;
         }
 
@@ -258,7 +259,7 @@ final readonly class StripeAdapter implements BillingContract, SupportsCheckoutD
      * webhook settles it on `payment_intent.succeeded`. Only the open payment of the same
      * quantity is reused; anything else opens a new order.
      */
-    public function startCreditPayment(Company|User $billable, Company $company, int $quantity, ?string $openPaymentReference = null): EmbeddedPayment
+    public function startCreditPayment(Company|User $billable, Company $company, int $quantity, ?string $openPaymentReference = null, ?string $receiptEmail = null): EmbeddedPayment
     {
         $order = new CreditOrderDTO(
             provider: BillingProviderEnum::Stripe,
@@ -287,6 +288,7 @@ final readonly class StripeAdapter implements BillingContract, SupportsCheckoutD
             currency: $this->currency(),
             acceptsPix: $this->acceptsPix($order->amountCents()),
             quantity: $quantity,
+            receiptEmail: $receiptEmail,
         ));
 
         event(new CreditOrderPlaced($order->withCheckout($intent->id)));
@@ -386,17 +388,16 @@ final readonly class StripeAdapter implements BillingContract, SupportsCheckoutD
     }
 
     /**
-     * Only the payment this page opened: a subscription from an earlier visit may carry
+     * Only the payment this purchase opened: a subscription from an earlier visit may carry
      * another discount, so it is left for Stripe to expire.
-     */
-    /**
+     *
      * @param  array<string, string>  $metadata
      */
     private function openSubscriptionPayment(Company|User $billable, string $reference, array $metadata): ?EmbeddedPayment
     {
         $isOwnPendingPayment = $billable->subscriptions()
             ->where('stripe_id', $reference)
-            ->where('stripe_status', 'pending')
+            ->where('stripe_status', Subscription::STATUS_PENDING)
             ->exists();
 
         if (! $isOwnPendingPayment) {
@@ -443,7 +444,7 @@ final readonly class StripeAdapter implements BillingContract, SupportsCheckoutD
     {
         return $billable->subscriptions()
             ->where('stripe_id', $paymentReference)
-            ->where('stripe_status', 'pending')
+            ->where('stripe_status', Subscription::STATUS_PENDING)
             ->firstOrFail()
             ->stripe_id;
     }
@@ -474,7 +475,7 @@ final readonly class StripeAdapter implements BillingContract, SupportsCheckoutD
     private function creditReceipt(Company|User $billable, string $paymentIntentId): PaymentReceipt
     {
         $this->ownCreditOrder($billable, $paymentIntentId);
-        $intent = $this->api->retrievePaymentIntent($paymentIntentId);
+        $intent = $this->api->retrievePaymentIntentForReceipt($paymentIntentId);
         $charge = $intent->latest_charge;
 
         return new PaymentReceipt(

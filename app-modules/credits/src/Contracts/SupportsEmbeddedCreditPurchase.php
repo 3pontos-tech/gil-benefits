@@ -17,7 +17,8 @@ interface SupportsEmbeddedCreditPurchase
 {
     /**
      * Given the reference of a payment this page already opened for the same quantity, returns
-     * it while unpaid, so paying again or switching to Pix never charges twice.
+     * it while unpaid, so paying again or switching to Pix never charges twice. The gateway
+     * sends its own receipt to `receiptEmail`.
      */
-    public function startCreditPayment(Company|User $billable, Company $company, int $quantity, ?string $openPaymentReference = null): EmbeddedPayment;
+    public function startCreditPayment(Company|User $billable, Company $company, int $quantity, ?string $openPaymentReference = null, ?string $receiptEmail = null): EmbeddedPayment;
 }

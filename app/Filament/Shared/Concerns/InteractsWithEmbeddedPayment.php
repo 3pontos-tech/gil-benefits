@@ -85,6 +85,10 @@ trait InteractsWithEmbeddedPayment
         $this->awaitingConfirmation = true;
     }
 
+    /**
+     * A gateway that answers without a code (or does not answer) leaves the buyer on the Pix
+     * tab with a message; the payment stays open and trying again reuses it.
+     */
     public function generatePix(): void
     {
         $this->validate([
@@ -94,13 +98,20 @@ trait InteractsWithEmbeddedPayment
 
         $this->preparePayment();
 
-        $charge = $this->embeddedCheckout()->generatePix($this->paymentBillable(), (string) $this->paymentReference, new PixPayer(
-            name: $this->holderName,
-            email: $this->pixPayerEmail(),
-            taxId: (string) preg_replace('/\D/', '', $this->taxId),
-            ipAddress: (string) request()->ip(),
-            userAgent: (string) request()->userAgent(),
-        ));
+        try {
+            $charge = $this->embeddedCheckout()->generatePix($this->paymentBillable(), (string) $this->paymentReference, new PixPayer(
+                name: $this->holderName,
+                email: $this->pixPayerEmail(),
+                taxId: (string) preg_replace('/\D/', '', $this->taxId),
+                ipAddress: (string) request()->ip(),
+                userAgent: (string) request()->userAgent(),
+            ));
+        } catch (Throwable $throwable) {
+            report($throwable);
+            $this->addError('pix', 'Não foi possível gerar o Pix agora. Tente de novo em instantes ou pague com cartão.');
+
+            return;
+        }
 
         $this->pix = [
             'code' => $charge->copyPasteCode,
@@ -139,8 +150,15 @@ trait InteractsWithEmbeddedPayment
         }
 
         session()->forget($this->paymentSessionKey());
+
+        if ($this->paymentReference === null) {
+            $this->deliveredElsewhere();
+
+            return;
+        }
+
         $this->purchaseCompleted = true;
-        $this->receipt = $this->paymentReference === null ? null : $this->readReceipt($this->paymentReference);
+        $this->receipt = $this->readReceipt($this->paymentReference);
     }
 
     /**
@@ -170,6 +188,12 @@ trait InteractsWithEmbeddedPayment
 
         $this->pixFailed = $state === EmbeddedPaymentStateEnum::Failed;
     }
+
+    /**
+     * What was bought was delivered by a payment this page did not open (another tab, an
+     * earlier visit): there is no receipt to show here.
+     */
+    protected function deliveredElsewhere(): void {}
 
     protected function taxIdRule(): string
     {

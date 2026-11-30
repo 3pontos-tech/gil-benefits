@@ -73,3 +73,18 @@ it('shows the receipt once the webhook confirmed the payment', function (): void
         ->assertSee('Cartão de crédito •••• 4242')
         ->assertSee(CompanyCreditPage::getUrl(), escape: false);
 });
+
+it('refuses a quantity outside the range of a purchase', function (): void {
+    livewire(CompanyCreditPage::class)
+        ->callAction(TestAction::make('purchase_credits')->table(), data: ['quantity' => CreditOrder::MAX_QUANTITY + 1])
+        ->assertHasActionErrors(['quantity']);
+
+    livewire(CompanyCreditCheckoutPage::class, ['quantity' => CreditOrder::MAX_QUANTITY + 1])->assertStatus(404);
+    livewire(CompanyCreditCheckoutPage::class, ['quantity' => 0])->assertStatus(404);
+});
+
+it('sends Stripe the e-mail of whoever buys, for its receipt', function (): void {
+    livewire(CompanyCreditCheckoutPage::class, ['quantity' => 1])->call('preparePayment');
+
+    expect($this->api->createdPaymentIntents[0]->toArray()['receipt_email'])->toBe($this->companyOwner->email);
+});

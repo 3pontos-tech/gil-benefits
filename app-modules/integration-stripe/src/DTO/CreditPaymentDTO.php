@@ -6,8 +6,9 @@ namespace TresPontosTech\IntegrationStripe\DTO;
 
 /**
  * A one-off Payment Intent for credits: no mandate, no saved card, no recurrence. Since API
- * version 2026-10-28 a Payment Intent no longer takes `payment_method_types`; the methods go
- * in `allowed_payment_method_types`.
+ * version 2026-09-30.endive a Payment Intent no longer takes `payment_method_types`; the
+ * methods go in `allowed_payment_method_types`. `receipt_email` makes Stripe send its own
+ * receipt (ADR embedded-checkout D8).
  */
 final readonly class CreditPaymentDTO
 {
@@ -19,14 +20,17 @@ final readonly class CreditPaymentDTO
         public string $currency,
         public bool $acceptsPix,
         public int $quantity,
+        public ?string $receiptEmail = null,
     ) {}
 
     /**
-     * @return array{customer: string, amount: int, currency: string, allowed_payment_method_types: list<string>, description: string, metadata: array<string, string>}
+     * @return array{customer: string, amount: int, currency: string, allowed_payment_method_types: list<string>, description: string, metadata: array<string, string>, receipt_email?: string}
      */
     public function toArray(): array
     {
-        return [
+        return array_filter([
+            'receipt_email' => $this->receiptEmail,
+        ]) + [
             'customer' => $this->customerId,
             'amount' => $this->amountCents,
             'currency' => $this->currency,

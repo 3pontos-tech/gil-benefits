@@ -5,6 +5,10 @@ declare(strict_types=1);
 use App\Filament\FilamentPanel;
 use App\Models\Users\User;
 use Illuminate\Support\Facades\Cache;
+use TresPontosTech\Billing\Core\BillingManager;
+use TresPontosTech\Billing\Core\Contracts\BillingContract;
+use TresPontosTech\Billing\Core\DTOs\BillingPortal;
+use TresPontosTech\Billing\Core\DTOs\CheckoutData;
 use TresPontosTech\Billing\Core\Enums\BillableTypeEnum;
 use TresPontosTech\Billing\Core\Enums\BillingProviderEnum;
 use TresPontosTech\Billing\Core\Enums\PriceAudienceEnum;
@@ -12,6 +16,7 @@ use TresPontosTech\Billing\Core\Models\Plan;
 use TresPontosTech\Billing\Core\Models\Price;
 use TresPontosTech\Billing\Core\Models\Subscriptions\Subscription;
 use TresPontosTech\Company\Models\Company;
+use TresPontosTech\Discounts\Enums\DiscountRedemptionStatusEnum;
 use TresPontosTech\Discounts\Models\Discount;
 use TresPontosTech\Discounts\Models\DiscountGrant;
 use TresPontosTech\Discounts\Models\DiscountRedemption;
@@ -110,7 +115,7 @@ it('asks for a valid CPF before generating the Pix', function (): void {
     expect($this->api->pixConfirmations)->toBeEmpty();
 });
 
-it('moves on only once the webhook activated the subscription', function (): void {
+it('sends to the dashboard a subscription activated by a payment this page did not open', function (): void {
     $page = livewire(UserCheckoutPage::class)->call('cardConfirmed');
 
     $page->call('checkPaymentStatus')->assertNoRedirect();
@@ -269,4 +274,67 @@ it('lets a Pix paid right at the deadline through when the webhook confirms it',
         ->assertSee('Boas-vindas à');
 
     expect($this->api->pixConfirmations)->toHaveCount(1);
+});
+
+it('releases the coupon when the subscription cannot be opened', function (): void {
+    $clau = Discount::query()->where('slug', 'clau-diagnostico')->sole();
+    $clau->update(['active' => true, 'audience' => null, 'eligible_plan_slugs' => null]);
+
+    $grant = DiscountGrant::factory()->for($clau)->claimedBy($this->employee)->create();
+    $this->api->nextWriteFails = new RuntimeException('Stripe down');
+
+    expect(fn () => livewire(UserCheckoutPage::class, ['plan' => $this->plan->slug, 'offer' => 'grant:' . $grant->getKey()])->call('preparePayment'))
+        ->toThrow(RuntimeException::class);
+
+    expect(DiscountRedemption::query()->sole()->status)->toBe(DiscountRedemptionStatusEnum::Released);
+});
+
+it('keeps the buyer on the Pix tab with a message when Stripe returns no code', function (): void {
+    $this->api->nextPixWithoutQrCode = true;
+
+    livewire(UserCheckoutPage::class)
+        ->set('detailsConfirmed', true)
+        ->set('taxId', '529.982.247-25')
+        ->call('generatePix')
+        ->assertHasErrors(['pix'])
+        ->assertSet('pix', null)
+        ->assertSee('Não foi possível gerar o Pix agora');
+
+    expect($this->api->createdSubscriptions)->toHaveCount(1);
+});
+
+it('opens normally when Stripe does not answer about the payment left open', function (): void {
+    livewire(UserCheckoutPage::class)->call('preparePayment');
+    $this->api->nextReadFails = new RuntimeException('Stripe down');
+
+    livewire(UserCheckoutPage::class)
+        ->assertOk()
+        ->assertSet('paymentReference', null)
+        ->assertSet('awaitingConfirmation', false);
+});
+
+it('does not open the page for a gateway that cannot pay inside it', function (): void {
+    $this->instance(BillingManager::class, Mockery::mock(BillingManager::class, function ($mock): void {
+        $mock->shouldReceive('getDriver')->andReturn(new class implements BillingContract
+        {
+            public function ensureCustomerExists(Company|User $billable): void {}
+
+            public function createCheckout(Company|User $billable, CheckoutData $data): string
+            {
+                return 'https://checkout.test';
+            }
+
+            public function checkoutOpensInNewTab(): bool
+            {
+                return false;
+            }
+
+            public function billingPortal(Company|User $billable, string $returnUrl): BillingPortal
+            {
+                return BillingPortal::external('https://billing.test');
+            }
+        });
+    }));
+
+    livewire(UserCheckoutPage::class)->assertStatus(404);
 });

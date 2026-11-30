@@ -31,7 +31,7 @@ trait BuysCreditsInsideThePage
 
     public function mountBuysCreditsInsideThePage(): void
     {
-        abort_unless($this->quantity >= 1 && $this->quantity <= 1000, 404);
+        abort_unless($this->quantity >= 1 && $this->quantity <= CreditOrder::MAX_QUANTITY, 404);
 
         $billable = $this->creditBillable();
         $this->holderName = (string) $billable->name;
@@ -70,7 +70,7 @@ trait BuysCreditsInsideThePage
 
         abort_unless($driver instanceof SupportsEmbeddedCreditPurchase, 404);
 
-        return $driver->startCreditPayment($this->creditBillable(), $this->creditCompany(), $this->quantity, $this->paymentReference);
+        return $driver->startCreditPayment($this->creditBillable(), $this->creditCompany(), $this->quantity, $this->paymentReference, $this->pixPayerEmail());
     }
 
     protected function embeddedCheckout(): SupportsEmbeddedCheckout

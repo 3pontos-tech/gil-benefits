@@ -139,10 +139,16 @@ class StripeApi
         return $this->client->paymentIntents->create($payment->toArray());
     }
 
-    /**
-     * Expands the payment method and the charge for the receipt (card ending, receipt page).
-     */
     public function retrievePaymentIntent(string $id): PaymentIntent
+    {
+        return $this->client->paymentIntents->retrieve($id);
+    }
+
+    /**
+     * Expands the payment method and the charge, which the receipt needs (card ending,
+     * receipt page).
+     */
+    public function retrievePaymentIntentForReceipt(string $id): PaymentIntent
     {
         return $this->client->paymentIntents->retrieve($id, ['expand' => ['payment_method', 'latest_charge']]);
     }

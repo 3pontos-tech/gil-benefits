@@ -22,9 +22,9 @@ use TresPontosTech\Billing\Core\Repositories\PlanRepository;
 use TresPontosTech\Company\Models\Company;
 use TresPontosTech\Discounts\Actions\ListAvailableDiscounts;
 use TresPontosTech\Discounts\Actions\RedeemDiscountCode;
+use TresPontosTech\Discounts\Actions\ReleaseDiscountRedemption;
 use TresPontosTech\Discounts\Actions\ReserveDiscountRedemption;
 use TresPontosTech\Discounts\DTOs\DiscountOffer;
-use TresPontosTech\Discounts\Enums\DiscountRedemptionStatusEnum;
 use TresPontosTech\Discounts\Models\DiscountRedemption;
 
 class UserSubscriptionPage extends Page
@@ -180,7 +180,9 @@ class UserSubscriptionPage extends Page
         try {
             $url = $driver->createCheckout(billable: $user, data: $data);
         } catch (Throwable $throwable) {
-            $redemption?->update(['status' => DiscountRedemptionStatusEnum::Released, 'reserved_until' => null]);
+            if ($redemption instanceof DiscountRedemption) {
+                resolve(ReleaseDiscountRedemption::class)->handle($redemption);
+            }
 
             throw $throwable;
         }

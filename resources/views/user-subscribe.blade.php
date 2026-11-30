@@ -42,18 +42,7 @@
         </svg>
     </div>
 
-    <header class="relative flex items-center justify-between px-6 py-6 sm:px-16">
-        <x-logo :color="$dark ? 'white' : 'dark'" class="!h-7" />
-        <div @class(['hidden items-center gap-4 text-xs font-bold uppercase tracking-[0.2em] sm:flex', 'text-[#D4D4D8]' => $dark, 'text-[#3F3F46]' => ! $dark])>
-            <span>{{ $act[0] }}</span>
-            <span class="h-px w-6 bg-[#A1A1AA]"></span>
-            <span>{{ $act[1] }}</span>
-        </div>
-        <a href="{{ $plansUrl }}" class="flex items-center gap-2 text-sm font-bold">
-            Sair
-            <x-filament::icon icon="heroicon-o-x-mark" class="h-4 w-4" />
-        </a>
-    </header>
+    <x-checkout.header :act="$act[0]" :title="$act[1]" :exit-url="$plansUrl" :dark="$dark" />
 
     <main class="relative flex flex-1 items-center px-6 py-10 sm:px-16 lg:px-[180px]">
         <form wire:submit="next" class="w-full max-w-[720px]" wire:key="step-{{ $step }}">

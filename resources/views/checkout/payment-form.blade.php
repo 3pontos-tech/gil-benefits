@@ -260,6 +260,7 @@
                 @endif
             </ol>
             <p class="text-xs text-[#71717A]">O código vale por 30 minutos.</p>
+            @error('pix') <p role="alert" class="rounded-[4px] border border-[#F9A8B8] bg-[#FDECEF] p-3 text-sm text-[#B0022C]">{{ $message }}</p> @enderror
             <div class="grid grid-cols-2 gap-3">
                 <a href="{{ $backUrl }}" class="flex h-[52px] items-center justify-center rounded-[6px] border border-[#D4D4D8] bg-white text-sm font-bold">Voltar</a>
                 <button type="button" wire:click="generatePix" wire:loading.attr="disabled"
@@ -323,3 +324,7 @@
         @endif
     </div>
 </div>
+
+@assets
+    <script src="https://js.stripe.com/v3/"></script>
+@endassets

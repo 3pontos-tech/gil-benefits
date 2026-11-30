@@ -19,9 +19,9 @@ use TresPontosTech\Billing\Core\DTOs\CheckoutDiscount;
 use TresPontosTech\Billing\Core\DTOs\EmbeddedPayment;
 use TresPontosTech\Billing\Core\Entities\PlanEntity;
 use TresPontosTech\Company\Models\Company;
+use TresPontosTech\Discounts\Actions\ReleaseDiscountRedemption;
 use TresPontosTech\Discounts\Actions\ReserveDiscountRedemption;
 use TresPontosTech\Discounts\DTOs\DiscountOffer;
-use TresPontosTech\Discounts\Enums\DiscountRedemptionStatusEnum;
 use TresPontosTech\Discounts\Models\DiscountRedemption;
 use TresPontosTech\PanelApp\Filament\Concerns\ConfirmsBuyerDetails;
 use TresPontosTech\PanelApp\Filament\Concerns\ResolvesCheckoutPlan;
@@ -151,17 +151,12 @@ class UserCheckoutPage extends Page
         /** @var User $user */
         $user = auth()->user();
 
-        if (! $user->subscriptions()->get()->grantsAnyAccess()) {
-            return false;
-        }
+        return $user->subscriptions()->get()->grantsAnyAccess();
+    }
 
-        if ($this->paymentReference === null) {
-            $this->redirect(UserDashboard::getUrl());
-
-            return false;
-        }
-
-        return true;
+    protected function deliveredElsewhere(): void
+    {
+        $this->redirect(UserDashboard::getUrl());
     }
 
     protected function paymentSessionKey(): string
@@ -193,7 +188,9 @@ class UserCheckoutPage extends Page
         try {
             return $this->driver($plan)->startSubscriptionPayment($user, $this->checkoutData($plan, $discount), $this->paymentReference);
         } catch (Throwable $throwable) {
-            $redemption?->update(['status' => DiscountRedemptionStatusEnum::Released, 'reserved_until' => null]);
+            if ($redemption instanceof DiscountRedemption) {
+                resolve(ReleaseDiscountRedemption::class)->handle($redemption);
+            }
 
             throw $throwable;
         }
