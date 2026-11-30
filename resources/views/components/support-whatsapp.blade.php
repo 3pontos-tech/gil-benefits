@@ -14,6 +14,9 @@
 
     Fica fora do login dos painéis e do checkout (WhatsappWidget::HIDDEN_ROUTES) e
     escondido para a equipe interna.
+
+    O script de rastreio só mede o clique no Suporte, então só sai quando esse canal existe:
+    com o widget só no comercial, a página não leva código do PostHog.
 --}}
 
 @php
@@ -138,26 +141,28 @@
             }
         </style>
 
-        <script>
-            document.addEventListener('click', function (event) {
-                if (! (event.target instanceof Element)) {
-                    return;
-                }
+        @if (filled($supportPhone))
+            <script>
+                document.addEventListener('click', function (event) {
+                    if (! (event.target instanceof Element)) {
+                        return;
+                    }
 
-                var link = event.target.closest('[data-support-whatsapp]');
+                    var link = event.target.closest('[data-support-whatsapp]');
 
-                if (! link || ! window.posthog || typeof window.posthog.capture !== 'function') {
-                    return;
-                }
+                    if (! link || ! window.posthog || typeof window.posthog.capture !== 'function') {
+                        return;
+                    }
 
-                try {
-                    window.posthog.capture('suporte_whatsapp_clicado', {
-                        area: link.dataset.supportWhatsapp,
-                        button_location: 'floating_bottom_left',
-                        product_name: 'Flamma',
-                    });
-                } catch (error) {}
-            });
-        </script>
+                    try {
+                        window.posthog.capture('suporte_whatsapp_clicado', {
+                            area: link.dataset.supportWhatsapp,
+                            button_location: 'floating_bottom_left',
+                            product_name: 'Flamma',
+                        });
+                    } catch (error) {}
+                });
+            </script>
+        @endif
     @endonce
 @endif
