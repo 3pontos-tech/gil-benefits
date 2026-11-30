@@ -194,7 +194,10 @@ final class FakeStripeApi extends StripeApi
      */
     public function updateSubscriptionMetadata(string $subscriptionId, array $metadata): void
     {
-        $this->subscriptions[$subscriptionId]['metadata'] = $metadata + ($this->subscriptions[$subscriptionId]['metadata'] ?? []);
+        $this->subscriptions[$subscriptionId]['metadata'] = array_filter(
+            $metadata + ($this->subscriptions[$subscriptionId]['metadata'] ?? []),
+            fn (string $value): bool => $value !== '',
+        );
     }
 
     public function createPaymentIntent(CreditPaymentDTO $payment): PaymentIntent

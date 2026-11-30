@@ -11,6 +11,7 @@ use Filament\Pages\Page;
 use Filament\Support\Enums\Width;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Throwable;
 use TresPontosTech\Billing\Core\Contracts\SupportsEmbeddedCheckout;
@@ -58,6 +59,7 @@ class UserCheckoutPage extends Page
     #[Url]
     public string $offer = '';
 
+    #[Locked]
     public bool $detailsConfirmed = false;
 
     public string $name = '';
@@ -71,7 +73,7 @@ class UserCheckoutPage extends Page
         /** @var User $user */
         $user = auth()->user();
 
-        if ($user->subscriptions->grantsAnyAccess()) {
+        if ($this->hasBenefitInThisCompany()) {
             $this->redirect(UserDashboard::getUrl());
 
             return;
@@ -128,6 +130,22 @@ class UserCheckoutPage extends Page
         $this->detailsConfirmed = true;
     }
 
+    /**
+     * An existing CPF identifies the account and is not changed in the purchase (ADR
+     * panel-app D3): the field is read-only on screen, and whatever the browser sends is
+     * replaced here, so the Pix payer and the mandate always carry the account's CPF.
+     */
+    public function updatedTaxId(): void
+    {
+        /** @var User $user */
+        $user = auth()->user();
+        $accountTaxId = (string) $user->detail?->tax_id;
+
+        if (filled($accountTaxId)) {
+            $this->taxId = $this->maskedTaxId($accountTaxId);
+        }
+    }
+
     public function editDetails(): void
     {
         $this->detailsConfirmed = false;
@@ -146,12 +164,20 @@ class UserCheckoutPage extends Page
         return $user;
     }
 
+    /**
+     * With a payment open, only that subscription counts: another valid row (one that gives
+     * no access in this company) must not end the purchase with a receipt of an unpaid one.
+     */
     protected function purchaseDelivered(): bool
     {
+        if ($this->paymentReference === null) {
+            return $this->hasBenefitInThisCompany();
+        }
+
         /** @var User $user */
         $user = auth()->user();
 
-        return $user->subscriptions()->get()->grantsAnyAccess();
+        return $user->subscriptions()->where('stripe_id', $this->paymentReference)->first()?->valid() === true;
     }
 
     protected function deliveredElsewhere(): void

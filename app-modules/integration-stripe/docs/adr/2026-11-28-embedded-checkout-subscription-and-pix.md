@@ -73,13 +73,15 @@ in the user panel.
 
 **D6. The receipt e-mail chosen on the checkout travels in the subscription metadata**
 (`receipt_email`), so the webhook-side e-mail reaches it without a table of ours. The login
-e-mail of the account does not change.
+e-mail of the account does not change. Going back to the login e-mail clears the key on the
+open payment, so a mistyped address does not keep the receipt.
 
 **D7. A Pix that expires or is refused is retried on the same payment.** Stripe moves the
 intent back to `requires_payment_method` with `last_payment_error` (checked in test mode
 with `expire_immediately@`), and confirming it again returns a new code. While a Pix is on
 screen the page asks Stripe every fourth poll, and always once the code expired; on failure
-it offers "Gerar outro código". The order stays pending on our side and nothing is
+(or when the code expired and Stripe says nothing is being paid) it offers "Gerar outro
+código". The order stays pending on our side and nothing is
 cancelled: only the webhook confirms a payment, so a Pix paid right at the deadline still
 goes through. Refusing the Pix Automático authorization in the bank app ends the same way
 (the first payment fails), with no mandate saved.
@@ -87,6 +89,19 @@ goes through. Refusing the Pix Automático authorization in the bank app ends th
 **D8. Credits bought inside our page get Stripe's receipt.** The payment carries the
 buyer's e-mail as `receipt_email`; our screen shows the confirmation, and no receipt e-mail
 of ours is sent for credits (only test mode skips Stripe's e-mail).
+
+**D9. A payment already taken is never replaced by a new one.** Between Stripe charging
+and the webhook arriving, a click on "Pagar" or "Gerar outro código" (a dropped connection,
+an old tab, a Pix paid right at the deadline) used to open a second subscription at the full
+price. Before opening a payment, the page asks Stripe where the open one stands: paid or
+being processed, it waits for the webhook; closed, it is dropped and the next one starts
+from scratch, coupon included. The adapter refuses on its own too, for the click that slips
+in between. "Gerar outro código" shows only when Stripe says nothing was paid. Credits
+follow the same rule.
+
+**D10. Every create call carries an idempotency key.** The SDK retries network failures
+(two retries) with the same key, so a request Stripe accepted before the timeout is
+answered again instead of creating a second subscription, payment or coupon.
 
 ## Consequences
 

@@ -277,7 +277,11 @@ final readonly class StripeAdapter implements BillingContract, SupportsCheckoutD
                 ->exists();
             $intent = $open ? $this->api->retrievePaymentIntent($openPaymentReference) : null;
 
-            if ($intent instanceof PaymentIntent && in_array($this->intentState($intent), [EmbeddedPaymentStateEnum::Open, EmbeddedPaymentStateEnum::Failed], true)) {
+            $state = $intent instanceof PaymentIntent ? $this->intentState($intent) : null;
+
+            throw_if($state === EmbeddedPaymentStateEnum::Processing, StripeCheckoutException::class, 'The credit payment is already made.');
+
+            if ($intent instanceof PaymentIntent && in_array($state, [EmbeddedPaymentStateEnum::Open, EmbeddedPaymentStateEnum::Failed], true)) {
                 return new EmbeddedPayment(reference: $intent->id, clientSecret: (string) $intent->client_secret, amountCents: $intent->amount);
             }
         }
@@ -353,7 +357,7 @@ final readonly class StripeAdapter implements BillingContract, SupportsCheckoutD
     public function cancelSubscription(Company|User $billable): void
     {
         $billable->subscriptions()
-            ->grantingAccess()
+            ->current()
             ->pluck('stripe_id')
             ->filter(fn (string $subscriptionId): bool => str_starts_with($subscriptionId, 'sub_'))
             ->each(fn (string $subscriptionId) => $this->api->cancelAtPeriodEnd($subscriptionId));
@@ -389,29 +393,37 @@ final readonly class StripeAdapter implements BillingContract, SupportsCheckoutD
 
     /**
      * Only the payment this purchase opened: a subscription from an earlier visit may carry
-     * another discount, so it is left for Stripe to expire.
+     * another discount, so it is left for Stripe to expire. One already paid (the webhook
+     * may still be on its way) is refused instead of replaced: a new one would charge twice.
      *
      * @param  array<string, string>  $metadata
      */
     private function openSubscriptionPayment(Company|User $billable, string $reference, array $metadata): ?EmbeddedPayment
     {
-        $isOwnPendingPayment = $billable->subscriptions()
-            ->where('stripe_id', $reference)
-            ->where('stripe_status', Subscription::STATUS_PENDING)
-            ->exists();
+        $row = $billable->subscriptions()->where('stripe_id', $reference)->first();
 
-        if (! $isOwnPendingPayment) {
+        if ($row === null) {
+            return null;
+        }
+
+        throw_if($row->stripe_status !== Subscription::STATUS_PENDING && $row->valid(), StripeCheckoutException::class, 'The subscription payment is already made.');
+
+        if ($row->stripe_status !== Subscription::STATUS_PENDING) {
             return null;
         }
 
         $subscription = $this->api->retrieveSubscriptionWithPayment($reference);
 
+        throw_if(in_array($subscription->status, ['active', 'trialing'], true), StripeCheckoutException::class, 'The subscription payment is already made.');
+
         if ($subscription->status !== 'incomplete') {
             return null;
         }
 
-        if ($metadata !== [] && array_intersect_assoc($metadata, $subscription->metadata->toArray()) !== $metadata) {
-            $this->api->updateSubscriptionMetadata($reference, $metadata);
+        $receiptEmail = $metadata[self::RECEIPT_EMAIL] ?? '';
+
+        if (($subscription->metadata->toArray()[self::RECEIPT_EMAIL] ?? '') !== $receiptEmail) {
+            $this->api->updateSubscriptionMetadata($reference, [self::RECEIPT_EMAIL => $receiptEmail]);
         }
 
         return $this->embeddedPayment($subscription);

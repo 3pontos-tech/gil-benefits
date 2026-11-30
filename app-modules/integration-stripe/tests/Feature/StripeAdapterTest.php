@@ -224,6 +224,8 @@ it('cancels the Stripe subscriptions at period end and leaves the rest alone', f
     $subscription('sub_live', 'active');
     $subscription('sub_old', 'inactive');
     $subscription('checkout_pending', 'pending');
+    $subscription('sub_cashier_canceled', 'canceled');
+    $subscription('sub_cashier_expired', 'incomplete_expired');
 
     $this->adapter->cancelSubscription($this->user);
 

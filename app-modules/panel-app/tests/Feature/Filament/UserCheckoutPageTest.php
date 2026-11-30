@@ -5,6 +5,8 @@ declare(strict_types=1);
 use App\Filament\FilamentPanel;
 use App\Models\Users\User;
 use Illuminate\Support\Facades\Cache;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
+use Livewire\Features\SupportTesting\Testable;
 use TresPontosTech\Billing\Core\BillingManager;
 use TresPontosTech\Billing\Core\Contracts\BillingContract;
 use TresPontosTech\Billing\Core\DTOs\BillingPortal;
@@ -39,6 +41,7 @@ beforeEach(function (): void {
     $this->employee = User::factory()->employee()->create(['name' => 'Pessoa Teste']);
     $this->company = Company::factory()->recycle(User::factory()->companyOwner()->create())->create();
     $this->company->employees()->attach($this->employee->getKey());
+    $this->company->subscriptions()->create(['type' => 'company', 'stripe_id' => 'sub_company', 'stripe_status' => 'active']);
     $this->plan = Plan::factory()->active()
         ->forProvider(BillingProviderEnum::Stripe)
         ->state(['type' => BillableTypeEnum::User, 'name' => 'Flamma Gold'])
@@ -56,9 +59,17 @@ beforeEach(function (): void {
     filament()->setTenant($this->company);
 });
 
+function confirmedCheckout(): Testable
+{
+    return livewire(UserCheckoutPage::class)
+        ->set('phone', '(11) 98765-4321')
+        ->set('taxId', '529.982.247-25')
+        ->call('confirmDetails')
+        ->assertHasNoErrors();
+}
+
 it('shows the plan and the card fields with the publishable key', function (): void {
-    livewire(UserCheckoutPage::class)
-        ->set('detailsConfirmed', true)
+    confirmedCheckout()
         ->assertOk()
         ->assertSee('Flamma Gold')
         ->assertSee('250,00')
@@ -69,15 +80,14 @@ it('shows the plan and the card fields with the publishable key', function (): v
 it('tells the buyer the payment is unavailable when the publishable key is missing', function (): void {
     config(['stripe.key' => null]);
 
-    livewire(UserCheckoutPage::class)
-        ->set('detailsConfirmed', true)
+    confirmedCheckout()
         ->assertSee('O pagamento não está disponível agora')
         ->assertDontSee('Número do cartão');
 });
 
 it('sends someone who already has access to the dashboard', function (): void {
     $this->employee->subscriptions()->create([
-        'type' => 'stripe-gold',
+        'type' => $this->plan->slug,
         'stripe_id' => 'sub_active',
         'stripe_status' => 'active',
         'stripe_price' => 'price_gold',
@@ -87,16 +97,27 @@ it('sends someone who already has access to the dashboard', function (): void {
     livewire(UserCheckoutPage::class)->assertRedirect(UserDashboard::getUrl());
 });
 
+it('lets someone buy when their valid subscription gives no access in this company', function (): void {
+    $this->employee->subscriptions()->create([
+        'type' => 'plan-of-another-company',
+        'stripe_id' => 'sub_elsewhere',
+        'stripe_status' => 'active',
+        'quantity' => 1,
+    ]);
+
+    livewire(UserCheckoutPage::class)->assertNoRedirect();
+    livewire(UserSubscribePage::class)->assertNoRedirect();
+});
+
 it('hands the card form the secret of the open subscription', function (): void {
     $secret = livewire(UserCheckoutPage::class)->call('preparePayment')->effects['returns'][0] ?? null;
 
     expect($secret)->toContain('_secret_')
-        ->and(Subscription::query()->sole()->stripe_status)->toBe('pending');
+        ->and($this->employee->subscriptions()->sole()->stripe_status)->toBe('pending');
 });
 
 it('draws the Pix returned by Stripe', function (): void {
-    livewire(UserCheckoutPage::class)
-        ->set('detailsConfirmed', true)
+    confirmedCheckout()
         ->set('taxId', '529.982.247-25')
         ->call('generatePix')
         ->assertHasNoErrors()
@@ -123,7 +144,7 @@ it('sends to the dashboard a subscription activated by a payment this page did n
     Subscription::query()->create([
         'subscriptionable_type' => $this->employee->getMorphClass(),
         'subscriptionable_id' => $this->employee->getKey(),
-        'type' => 'stripe-gold',
+        'type' => $this->plan->slug,
         'stripe_id' => 'sub_paid',
         'stripe_status' => 'active',
         'stripe_price' => 'price_gold',
@@ -174,7 +195,7 @@ it('does not charge when the chosen coupon is gone', function (): void {
 it('welcomes the buyer on the same page once the webhook activated the subscription', function (): void {
     $page = livewire(UserCheckoutPage::class)->call('preparePayment')->call('cardConfirmed');
 
-    Subscription::query()->sole()->update(['stripe_status' => 'active']);
+    $this->employee->subscriptions()->sole()->update(['stripe_status' => 'active']);
 
     $page->call('checkPaymentStatus')
         ->assertNoRedirect()
@@ -217,7 +238,7 @@ it('sends the receipt of this purchase to the e-mail adjusted on the checkout', 
 
 it('shows the real state of the payment after a reload instead of charging again', function (): void {
     livewire(UserCheckoutPage::class)->call('preparePayment');
-    $subscriptionId = Subscription::query()->sole()->stripe_id;
+    $subscriptionId = $this->employee->subscriptions()->sole()->stripe_id;
 
     livewire(UserCheckoutPage::class)
         ->assertSet('paymentReference', $subscriptionId)
@@ -233,13 +254,78 @@ it('shows the real state of the payment after a reload instead of charging again
     expect($this->api->createdSubscriptions)->toHaveCount(1);
 });
 
+it('waits instead of opening another subscription when the card was charged and the webhook is late', function (): void {
+    $page = livewire(UserCheckoutPage::class);
+    $page->call('preparePayment');
+
+    $subscriptionId = $this->employee->subscriptions()->sole()->stripe_id;
+
+    $this->api->subscriptions[$subscriptionId]['status'] = 'active';
+
+    expect($page->call('preparePayment')->effects['returns'][0] ?? null)->toBeNull();
+
+    $page->assertSet('awaitingConfirmation', true);
+    expect($this->api->createdSubscriptions)->toHaveCount(1);
+});
+
+it('opens nothing more once the webhook delivered the subscription', function (): void {
+    $page = livewire(UserCheckoutPage::class);
+    $page->call('preparePayment');
+    $this->employee->subscriptions()->sole()->update(['stripe_status' => 'active']);
+
+    expect($page->call('preparePayment')->effects['returns'][0] ?? null)->toBeNull();
+
+    $page->assertSet('purchaseCompleted', true);
+    expect($this->api->createdSubscriptions)->toHaveCount(1);
+});
+
+it('keeps waiting on an expired Pix the bank is still processing', function (): void {
+    $page = confirmedCheckout()->call('generatePix');
+    $subscriptionId = $this->employee->subscriptions()->sole()->stripe_id;
+    $this->api->paymentIntents['pi_' . $subscriptionId] = ['status' => 'processing'];
+
+    $this->travel(31)->minutes();
+
+    $page->call('checkPaymentStatus')
+        ->assertSet('pixFailed', false)
+        ->assertDontSee('Gerar outro código');
+
+    expect($this->api->createdSubscriptions)->toHaveCount(1);
+});
+
+it('sends the receipt to the login again when the buyer undoes the adjusted e-mail', function (): void {
+    $page = livewire(UserCheckoutPage::class)->set('email', 'typo@example.com');
+    $page->call('preparePayment');
+
+    $subscriptionId = $this->employee->subscriptions()->sole()->stripe_id;
+
+    $page->set('email', $this->employee->email)->call('preparePayment');
+
+    expect($this->api->subscriptions[$subscriptionId]['metadata'])->not->toHaveKey('receipt_email');
+});
+
+it('keeps the CPF of the account whatever the browser sends', function (): void {
+    $this->employee->detail()->updateOrCreate([], ['tax_id' => '52998224725']);
+
+    livewire(UserCheckoutPage::class)
+        ->set('taxId', '111.444.777-35')
+        ->assertSet('taxId', '529.982.247-25')
+        ->call('generatePix');
+
+    expect($this->api->pixConfirmations[0]['confirmation']->payer->taxId)->toBe('52998224725');
+});
+
+it('does not let the browser skip the details step', function (): void {
+    expect(fn () => livewire(UserCheckoutPage::class)->set('detailsConfirmed', true))
+        ->toThrow(CannotUpdateLockedPropertyException::class);
+});
+
 it('tells the buyer the Pix expired or was refused and generates another code for the same payment', function (): void {
-    $page = livewire(UserCheckoutPage::class)
-        ->set('detailsConfirmed', true)
+    $page = confirmedCheckout()
         ->set('taxId', '529.982.247-25')
         ->call('generatePix');
 
-    $subscriptionId = Subscription::query()->sole()->stripe_id;
+    $subscriptionId = $this->employee->subscriptions()->sole()->stripe_id;
     $this->api->paymentIntents['pi_' . $subscriptionId] = [
         'status' => 'requires_payment_method',
         'last_payment_error' => ['code' => 'payment_intent_payment_attempt_failed', 'type' => 'card_error'],
@@ -257,17 +343,16 @@ it('tells the buyer the Pix expired or was refused and generates another code fo
     expect($this->api->pixConfirmations)->toHaveCount(2)
         ->and($this->api->pixConfirmations[1]['payment_intent'])->toBe('pi_' . $subscriptionId)
         ->and($this->api->createdSubscriptions)->toHaveCount(1)
-        ->and(Subscription::query()->sole()->stripe_status)->toBe('pending');
+        ->and($this->employee->subscriptions()->sole()->stripe_status)->toBe('pending');
 });
 
 it('lets a Pix paid right at the deadline through when the webhook confirms it', function (): void {
-    $page = livewire(UserCheckoutPage::class)
-        ->set('detailsConfirmed', true)
+    $page = confirmedCheckout()
         ->set('taxId', '529.982.247-25')
         ->call('generatePix');
 
     $this->travel(31)->minutes();
-    Subscription::query()->sole()->update(['stripe_status' => 'active']);
+    $this->employee->subscriptions()->sole()->update(['stripe_status' => 'active']);
 
     $page->call('checkPaymentStatus')
         ->assertSet('purchaseCompleted', true)
@@ -283,8 +368,9 @@ it('releases the coupon when the subscription cannot be opened', function (): vo
     $grant = DiscountGrant::factory()->for($clau)->claimedBy($this->employee)->create();
     $this->api->nextWriteFails = new RuntimeException('Stripe down');
 
-    expect(fn () => livewire(UserCheckoutPage::class, ['plan' => $this->plan->slug, 'offer' => 'grant:' . $grant->getKey()])->call('preparePayment'))
-        ->toThrow(RuntimeException::class);
+    livewire(UserCheckoutPage::class, ['plan' => $this->plan->slug, 'offer' => 'grant:' . $grant->getKey()])
+        ->call('preparePayment')
+        ->assertHasErrors(['payment']);
 
     expect(DiscountRedemption::query()->sole()->status)->toBe(DiscountRedemptionStatusEnum::Released);
 });
@@ -292,8 +378,7 @@ it('releases the coupon when the subscription cannot be opened', function (): vo
 it('keeps the buyer on the Pix tab with a message when Stripe returns no code', function (): void {
     $this->api->nextPixWithoutQrCode = true;
 
-    livewire(UserCheckoutPage::class)
-        ->set('detailsConfirmed', true)
+    confirmedCheckout()
         ->set('taxId', '529.982.247-25')
         ->call('generatePix')
         ->assertHasErrors(['pix'])

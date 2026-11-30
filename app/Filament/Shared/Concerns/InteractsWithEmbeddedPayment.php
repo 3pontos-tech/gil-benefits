@@ -6,7 +6,9 @@ namespace App\Filament\Shared\Concerns;
 
 use App\Models\Users\User;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
 use TresPontosTech\Billing\Core\Contracts\SupportsEmbeddedCheckout;
 use TresPontosTech\Billing\Core\DTOs\EmbeddedPayment;
@@ -68,16 +70,12 @@ trait InteractsWithEmbeddedPayment
     abstract protected function pixPayerEmail(): string;
 
     /**
-     * Called by the card form right before Stripe.js confirms the card.
+     * Called by the card form right before Stripe.js confirms the card. Null means there is
+     * nothing to confirm: the payment is already made, or the screen says what went wrong.
      */
-    public function preparePayment(): string
+    public function preparePayment(): ?string
     {
-        $payment = $this->startPayment();
-
-        $this->paymentReference = $payment->reference;
-        session()->put($this->paymentSessionKey(), $payment->reference);
-
-        return $payment->clientSecret;
+        return $this->openPayment()?->clientSecret;
     }
 
     public function cardConfirmed(): void
@@ -96,7 +94,9 @@ trait InteractsWithEmbeddedPayment
             'taxId' => ['required', $this->taxIdRule()],
         ], attributes: ['holderName' => 'nome', 'taxId' => 'CPF']);
 
-        $this->preparePayment();
+        if (! $this->openPayment() instanceof EmbeddedPayment) {
+            return;
+        }
 
         try {
             $charge = $this->embeddedCheckout()->generatePix($this->paymentBillable(), (string) $this->paymentReference, new PixPayer(
@@ -164,7 +164,8 @@ trait InteractsWithEmbeddedPayment
     /**
      * The page polls every few seconds; the gateway is asked only every fourth time, and always
      * once the code expired on screen. Only the webhook confirms a payment: a Pix paid right at
-     * the deadline still goes through and the screen moves on.
+     * the deadline still goes through and the screen moves on. A new code is offered only when
+     * the gateway says nothing was paid; while it says the bank is processing, the screen waits.
      */
     private function checkPixAtGateway(): void
     {
@@ -186,7 +187,56 @@ trait InteractsWithEmbeddedPayment
             return;
         }
 
-        $this->pixFailed = $state === EmbeddedPaymentStateEnum::Failed;
+        $expired = now()->getTimestamp() >= $this->pix['expiresAt'];
+
+        $this->pixFailed = $state === EmbeddedPaymentStateEnum::Failed
+            || ($expired && $state === EmbeddedPaymentStateEnum::Open);
+    }
+
+    /**
+     * A payment the gateway already took (only the webhook is missing) is never opened again:
+     * a new one would charge twice. A closed one is dropped, so the next one starts from
+     * scratch (and reserves the coupon again). Without an answer from the gateway nothing
+     * is opened.
+     */
+    private function openPayment(): ?EmbeddedPayment
+    {
+        if ($this->purchaseDelivered()) {
+            $this->checkPaymentStatus();
+
+            return null;
+        }
+
+        try {
+            if ($this->paymentReference !== null) {
+                $state = $this->embeddedCheckout()->paymentState($this->paymentBillable(), $this->paymentReference);
+
+                if ($state === EmbeddedPaymentStateEnum::Processing) {
+                    $this->awaitingConfirmation = true;
+
+                    return null;
+                }
+
+                if ($state === EmbeddedPaymentStateEnum::Closed) {
+                    $this->paymentReference = null;
+                    session()->forget($this->paymentSessionKey());
+                }
+            }
+
+            $payment = $this->startPayment();
+        } catch (ValidationException|HttpExceptionInterface $exception) {
+            throw $exception;
+        } catch (Throwable $throwable) {
+            report($throwable);
+            $this->addError('payment', 'Não foi possível abrir o pagamento agora. Tente de novo em instantes.');
+
+            return null;
+        }
+
+        $this->paymentReference = $payment->reference;
+        session()->put($this->paymentSessionKey(), $payment->reference);
+
+        return $payment;
     }
 
     /**

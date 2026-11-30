@@ -24,10 +24,11 @@ class HandleStripeWebhookJob implements ShouldQueue
     use SerializesModels;
 
     /**
-     * Held only while the work runs, so a crash that skips the release expires in minutes
-     * instead of burning the event id for a whole day. Must outlive $timeout.
+     * Held only while the work runs. Longer than $timeout, so a running attempt keeps it;
+     * shorter than the queue's retry_after (90 s), so the retry of a worker that died
+     * (timeout, out of memory, deploy) finds it expired and does the work.
      */
-    private const int CLAIM_TTL_MINUTES = 5;
+    private const int CLAIM_TTL_SECONDS = 75;
 
     private const int PROCESSED_TTL_HOURS = 24;
 
@@ -48,15 +49,23 @@ class HandleStripeWebhookJob implements ShouldQueue
     ) {}
 
     /**
-     * Stripe redelivers the same event id, so the id is claimed before the work and kept
-     * only when the work succeeded: a failed attempt releases it for the retry.
+     * Stripe redelivers the same event id, so the id is claimed before the work and marked
+     * done only when the work succeeded: a failed attempt releases it for the retry. A claim
+     * still held means another attempt is running (or died moments ago), so this one comes
+     * back later instead of dropping the event: a credit payment has no later event to fix it.
      */
     public function handle(HandleStripeWebhook $action): void
     {
         $key = 'stripe:webhook:' . $this->dto->eventId;
 
-        if (! Cache::add($key, false, now()->addMinutes(self::CLAIM_TTL_MINUTES))) {
-            Log::info('Stripe webhook já processado, ignorando.', ['event_id' => $this->dto->eventId]);
+        if (! Cache::add($key, false, now()->addSeconds(self::CLAIM_TTL_SECONDS))) {
+            if (Cache::get($key) === true) {
+                Log::info('Stripe webhook já processado, ignorando.', ['event_id' => $this->dto->eventId]);
+
+                return;
+            }
+
+            $this->release(self::CLAIM_TTL_SECONDS);
 
             return;
         }

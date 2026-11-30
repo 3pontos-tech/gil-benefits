@@ -50,3 +50,30 @@ it('buys the credits for the person, in the current company', function (): void 
         ->and($order->company_id)->toBe($this->company->getKey())
         ->and($order->status)->toBe(CreditOrderStatusEnum::Pending);
 });
+
+it('waits instead of opening another order when the credits were paid and the webhook is late', function (): void {
+    $page = livewire(UserCreditCheckoutPage::class, ['quantity' => 2]);
+    $page->call('preparePayment');
+
+    $intentId = CreditOrder::query()->sole()->checkout_id;
+
+    $this->api->paymentIntents[$intentId]['status'] = 'succeeded';
+
+    expect($page->call('preparePayment')->effects['returns'][0] ?? null)->toBeNull();
+
+    $page->assertSet('awaitingConfirmation', true);
+    expect(CreditOrder::query()->count())->toBe(1)
+        ->and($this->api->createdPaymentIntents)->toHaveCount(1);
+});
+
+it('refuses a quantity the browser changed out of range', function (int $quantity): void {
+    livewire(UserCreditCheckoutPage::class, ['quantity' => 2])
+        ->set('quantity', $quantity)
+        ->call('preparePayment')
+        ->assertNotFound();
+
+    expect(CreditOrder::query()->count())->toBe(0);
+})->with([
+    'zero' => [0],
+    'above the limit' => [CreditOrder::MAX_QUANTITY + 1],
+]);

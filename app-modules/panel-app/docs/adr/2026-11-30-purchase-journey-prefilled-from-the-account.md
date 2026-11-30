@@ -38,12 +38,19 @@ checks. Without a CPF the step says it is asked in the payment.
 **D3b. "Seus dados" (story 661) adjusts the e-mail of the purchase, not of the account.**
 The checkout opens with the four answers to confirm. An adjusted e-mail becomes the Pix
 payer and the receipt address of this purchase (integration-stripe D6); the login stays.
-An existing CPF stays read-only there too.
+An existing CPF stays read-only there too, and the server keeps the account's CPF whatever
+the browser sends: it is the Pix payer and goes into the mandate.
 
 **D4. The name and the WhatsApp are saved when the buyer goes to the payment.** The name
 must have a surname, the WhatsApp must be a mobile with area code; it is stored as E.164
 (`+55…`), the format the app API already requires. A person without account details keeps
 the WhatsApp only for this visit.
+
+**D5. The journey and the checkout open for whoever has no benefit in the current
+company, by the same rule as the panel middleware (`ResolveBenefitAccess`).** A valid
+subscription that does not count here (a subsidized price after the employer is gone) does
+not send the buyer back to the dashboard: with a looser rule the two redirects loop and the
+purchase never happens.
 
 ## Consequences
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TresPontosTech\PanelApp\Filament\Concerns;
 
 use App\Models\Users\User;
+use TresPontosTech\Billing\Core\Actions\ResolveBenefitAccess;
 use TresPontosTech\Billing\Core\BillingManager;
 use TresPontosTech\Billing\Core\Contracts\BillingContract;
 use TresPontosTech\Billing\Core\Contracts\SupportsEmbeddedCheckout;
@@ -64,6 +65,23 @@ trait ResolvesCheckoutPlan
         return resolve(ListAvailableDiscounts::class)
             ->handle($user, $plan, $this->audience(), $this->driver($plan))
             ->first(fn (DiscountOffer $candidate): bool => $candidate->key === $this->offer);
+    }
+
+    /**
+     * Same rule as RedirectUserIfNotSubscribed: a subscription that does not count in this
+     * company (a subsidized price after the employer is gone) must not send the buyer back to
+     * the dashboard, or the two redirects loop and the purchase never happens.
+     */
+    protected function hasBenefitInThisCompany(): bool
+    {
+        /** @var User $user */
+        $user = auth()->user();
+        $user->unsetRelation('subscriptions');
+
+        /** @var Company $company */
+        $company = filament()->getTenant();
+
+        return resolve(ResolveBenefitAccess::class)->for($user, $company)->isGranted();
     }
 
     /**

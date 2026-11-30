@@ -31,7 +31,7 @@ trait BuysCreditsInsideThePage
 
     public function mountBuysCreditsInsideThePage(): void
     {
-        abort_unless($this->quantity >= 1 && $this->quantity <= CreditOrder::MAX_QUANTITY, 404);
+        abort_unless($this->quantityIsInRange(), 404);
 
         $billable = $this->creditBillable();
         $this->holderName = (string) $billable->name;
@@ -64,8 +64,14 @@ trait BuysCreditsInsideThePage
         ];
     }
 
+    /**
+     * The quantity comes from the URL and can be changed by the browser after the page loads,
+     * so it is checked again before every payment.
+     */
     protected function startPayment(): EmbeddedPayment
     {
+        abort_unless($this->quantityIsInRange(), 404);
+
         $driver = $this->embeddedCheckout();
 
         abort_unless($driver instanceof SupportsEmbeddedCreditPurchase, 404);
@@ -116,6 +122,11 @@ trait BuysCreditsInsideThePage
     protected function taxIdRule(): string
     {
         return $this->creditBillable() instanceof Company ? 'cpf_ou_cnpj' : 'cpf';
+    }
+
+    private function quantityIsInRange(): bool
+    {
+        return $this->quantity >= 1 && $this->quantity <= CreditOrder::MAX_QUANTITY;
     }
 
     protected function creditCompany(): Company

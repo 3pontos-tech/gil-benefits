@@ -142,8 +142,6 @@
                 const clientSecret = await $wire.preparePayment();
 
                 if (! clientSecret) {
-                    this.cardError = 'Confira o valor atualizado e tente de novo.';
-
                     return;
                 }
 
@@ -190,6 +188,8 @@
         <p class="mt-1 font-bold">{{ $contactName }}</p>
         <p class="break-all text-sm text-[#52525B]">{{ $contactEmail }}</p>
     </div>
+
+    @error('payment') <p role="alert" class="rounded-[4px] border border-[#F9A8B8] bg-[#FDECEF] p-3 text-sm text-[#B0022C]">{{ $message }}</p> @enderror
 
     <div x-show="loadFailed" x-cloak class="rounded-[4px] border border-[#E00339] bg-[#FDECEF] p-4 text-sm">
         <p class="font-medium">Não foi possível carregar o pagamento.</p>
@@ -304,14 +304,15 @@
                             Expira em <strong x-text="String(Math.floor(secondsLeft / 60)).padStart(2, '0') + ':' + String(secondsLeft % 60).padStart(2, '0')"></strong>
                         </p>
                         <p role="alert" class="rounded-[4px] border border-[#F9A8B8] bg-[#FDECEF] p-3 text-sm text-[#B0022C]" x-show="secondsLeft === 0" x-cloak>
-                            Este Pix venceu. O pedido continua aberto: gere outro código para pagar. Se você já pagou, aguarde: a confirmação ainda pode chegar.
+                            Este Pix venceu. Estamos conferindo com o banco: se você já pagou, a confirmação aparece aqui em instantes.
                         </p>
                     @endif
-                    <button type="button" wire:click="regeneratePix" wire:loading.attr="disabled"
-                        @if (! $this->pixFailed) x-show="secondsLeft === 0" x-cloak @endif
-                        class="h-[52px] w-full rounded-[6px] bg-[#E00339] text-sm font-bold text-white disabled:opacity-60">
-                        Gerar outro código
-                    </button>
+                    @if ($this->pixFailed)
+                        <button type="button" wire:click="regeneratePix" wire:loading.attr="disabled"
+                            class="h-[52px] w-full rounded-[6px] bg-[#E00339] text-sm font-bold text-white disabled:opacity-60">
+                            Gerar outro código
+                        </button>
+                    @endif
                     <button type="button" class="text-sm underline sm:hidden" @click="showQr = ! showQr"
                         x-text="showQr ? 'Esconder QR Code' : 'Mostrar QR Code (pagar por outro aparelho)'"></button>
                 </div>

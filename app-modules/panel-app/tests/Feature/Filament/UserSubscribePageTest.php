@@ -107,8 +107,9 @@ it('sends back to the question when the commitment is reached with a bad answer'
 });
 
 it('sends someone who already has access to the dashboard', function (): void {
+    $this->company->subscriptions()->create(['type' => 'company', 'stripe_id' => 'sub_company', 'stripe_status' => 'active']);
     $this->employee->subscriptions()->create([
-        'type' => 'stripe-gold',
+        'type' => $this->plan->slug,
         'stripe_id' => 'sub_active',
         'stripe_status' => 'active',
         'stripe_price' => 'price_gold',

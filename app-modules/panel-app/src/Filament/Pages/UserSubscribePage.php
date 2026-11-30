@@ -65,7 +65,7 @@ class UserSubscribePage extends Page
         /** @var User $user */
         $user = auth()->user();
 
-        if ($user->subscriptions->grantsAnyAccess()) {
+        if ($this->hasBenefitInThisCompany()) {
             $this->redirect(UserDashboard::getUrl());
 
             return;

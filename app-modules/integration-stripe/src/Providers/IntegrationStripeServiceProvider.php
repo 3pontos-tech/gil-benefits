@@ -16,12 +16,19 @@ use TresPontosTech\IntegrationStripe\StripeApi;
 
 class IntegrationStripeServiceProvider extends ServiceProvider
 {
+    /**
+     * With retries on, the SDK sends every create call with an idempotency key and retries a
+     * timeout with that same key: a request Stripe already accepted is answered again instead
+     * of opening a second subscription, payment or coupon.
+     */
+    private const int NETWORK_RETRIES = 2;
+
     public function register(): void
     {
         $this->mergeConfigFrom(__DIR__ . '/../../config/stripe.php', 'stripe');
 
         $this->app->bind(StripeApi::class, fn (): StripeApi => new StripeApi(
-            new StripeClient(['api_key' => $this->secretKey()]),
+            new StripeClient(['api_key' => $this->secretKey(), 'max_network_retries' => self::NETWORK_RETRIES]),
         ));
     }
 

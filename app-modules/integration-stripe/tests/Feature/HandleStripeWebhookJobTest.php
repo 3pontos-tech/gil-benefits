@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use App\Models\Users\User;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use TresPontosTech\Billing\Core\Events\Subscription\SubscriptionActivated;
+use TresPontosTech\IntegrationStripe\Actions\HandleStripeWebhook;
 use TresPontosTech\IntegrationStripe\DTO\StripeWebhookDTO;
 use TresPontosTech\IntegrationStripe\Events\StripeWebhookFailed;
 use TresPontosTech\IntegrationStripe\Jobs\HandleStripeWebhookJob;
@@ -41,6 +43,25 @@ it('releases the event id when the work fails, so the retry runs', function (): 
     $this->api->nextReadFails = new RuntimeException('Stripe down');
 
     expect(fn () => dispatch_sync(stripeJob()))->toThrow(RuntimeException::class);
+    dispatch_sync(stripeJob());
+
+    Event::assertDispatchedTimes(SubscriptionActivated::class, 1);
+});
+
+it('comes back later instead of dropping an event whose claim is still held', function (): void {
+    Cache::add('stripe:webhook:evt_1', false, now()->addMinute());
+    $job = stripeJob()->withFakeQueueInteractions();
+
+    $job->handle(resolve(HandleStripeWebhook::class));
+
+    $job->assertReleased();
+    Event::assertNotDispatched(SubscriptionActivated::class);
+});
+
+it('processes the retry of an attempt whose worker died before finishing', function (): void {
+    Cache::add('stripe:webhook:evt_1', false, now()->addSeconds(75));
+
+    $this->travel(91)->seconds();
     dispatch_sync(stripeJob());
 
     Event::assertDispatchedTimes(SubscriptionActivated::class, 1);
