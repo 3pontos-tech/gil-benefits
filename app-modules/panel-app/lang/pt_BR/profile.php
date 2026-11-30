@@ -72,4 +72,14 @@ return [
     'notifications' => [
         'saved' => 'Perfil atualizado com sucesso!',
     ],
+
+    'update_prompt' => [
+        'title' => 'Seu perfil precisa de uma',
+        'title_highlight' => 'atualização.',
+        'description' => 'Com seus dados em dia, a orientação acompanha o seu momento e os avisos das sessões chegam certinho para você.',
+        'privacy' => 'Seus dados ficam entre você e a Flamma. A sua empresa não tem acesso.',
+        'later' => 'Agora não',
+        'update' => 'Atualizar agora',
+        'close' => 'Fechar',
+    ],
 ];
