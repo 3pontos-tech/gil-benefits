@@ -9,6 +9,10 @@ use TresPontosTech\PanelApp\DTOs\AccountSummaryRow;
 
 class BuildAccountSummaryAction
 {
+    public function __construct(
+        private readonly CheckProfileCompletenessAction $checkProfileCompleteness,
+    ) {}
+
     /**
      * Monta as linhas do card "Sua conta".
      *
@@ -23,7 +27,7 @@ class BuildAccountSummaryAction
     {
         $hasPhone = filled($user->detail?->phone_number);
         $isEmailVerified = $user->email_verified_at !== null;
-        $isComplete = $hasPhone && filled($user->name) && filled($user->email);
+        $isComplete = $this->checkProfileCompleteness->handle($user);
 
         return [
             new AccountSummaryRow(

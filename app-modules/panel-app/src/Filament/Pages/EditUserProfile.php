@@ -30,8 +30,10 @@ use Illuminate\Support\HtmlString;
 use TresPontosTech\Company\Models\Company;
 use TresPontosTech\PanelApp\Actions\BuildAccountSummaryAction;
 use TresPontosTech\PanelApp\Filament\Resources\SupportTickets\SupportTicketResource;
+use TresPontosTech\PanelApp\Livewire\ProfileUpdatePrompt;
 use TresPontosTech\User\Actions\SaveAnamneseAction;
 use TresPontosTech\User\Enums\LifeMoment;
+use Ysfkaya\FilamentPhoneInput\Forms\PhoneInput;
 
 class EditUserProfile extends BaseEditUserProfile
 {
@@ -47,6 +49,15 @@ class EditUserProfile extends BaseEditUserProfile
         'plans_monthly_expenses',
         'tried_financial_strategies',
     ];
+
+    public bool $focusPhone = false;
+
+    public function mount(): void
+    {
+        parent::mount();
+
+        $this->focusPhone = request()->query('focus') === ProfileUpdatePrompt::FOCUS_PHONE_QUERY;
+    }
 
     public function getHeading(): string|Htmlable
     {
@@ -199,6 +210,15 @@ class EditUserProfile extends BaseEditUserProfile
                 ->avatar()
                 ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
                 ->alignCenter()
+            : $component;
+    }
+
+    protected function getPhoneFormComponent(): Component
+    {
+        $component = parent::getPhoneFormComponent();
+
+        return $component instanceof PhoneInput
+            ? $component->autofocus(fn (): bool => $this->focusPhone)
             : $component;
     }
 
