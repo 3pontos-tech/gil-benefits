@@ -53,6 +53,7 @@ beforeEach(function (): void {
 
 it('shows the plan and the card fields with the publishable key', function (): void {
     livewire(UserCheckoutPage::class)
+        ->set('detailsConfirmed', true)
         ->assertOk()
         ->assertSee('Flamma Gold')
         ->assertSee('250,00')
@@ -64,6 +65,7 @@ it('tells the buyer the payment is unavailable when the publishable key is missi
     config(['stripe.key' => null]);
 
     livewire(UserCheckoutPage::class)
+        ->set('detailsConfirmed', true)
         ->assertSee('O pagamento não está disponível agora')
         ->assertDontSee('Número do cartão');
 });
@@ -89,6 +91,7 @@ it('hands the card form the secret of the open subscription', function (): void 
 
 it('draws the Pix returned by Stripe', function (): void {
     livewire(UserCheckoutPage::class)
+        ->set('detailsConfirmed', true)
         ->set('taxId', '529.982.247-25')
         ->call('generatePix')
         ->assertHasNoErrors()
@@ -177,4 +180,93 @@ it('welcomes the buyer on the same page once the webhook activated the subscript
         ->assertSee('Enviamos o comprovante para')
         ->assertSee('Começar pela anamnese')
         ->assertSee(UserDashboard::getUrl(), escape: false);
+});
+
+it('starts by confirming the buyer details and saves the name and the WhatsApp', function (): void {
+    livewire(UserCheckoutPage::class)
+        ->assertSee('Confere se está')
+        ->assertSee('Dados pessoais')
+        ->assertDontSee('Número do cartão')
+        ->set('name', 'Pessoa')
+        ->set('taxId', '529.982.247-25')
+        ->set('phone', '(11) 98888-7777')
+        ->call('confirmDetails')
+        ->assertHasErrors(['name'])
+        ->set('name', 'Pessoa Teste Silva')
+        ->call('confirmDetails')
+        ->assertHasNoErrors()
+        ->assertSet('detailsConfirmed', true)
+        ->assertSee('Número do cartão');
+
+    expect($this->employee->refresh()->name)->toBe('Pessoa Teste Silva');
+});
+
+it('sends the receipt of this purchase to the e-mail adjusted on the checkout', function (): void {
+    livewire(UserCheckoutPage::class)
+        ->set('email', 'outro@example.com')
+        ->call('preparePayment');
+
+    expect($this->api->createdSubscriptions[0]->metadata)->toBe(['receipt_email' => 'outro@example.com'])
+        ->and($this->employee->refresh()->email)->not->toBe('outro@example.com');
+});
+
+it('shows the real state of the payment after a reload instead of charging again', function (): void {
+    livewire(UserCheckoutPage::class)->call('preparePayment');
+    $subscriptionId = Subscription::query()->sole()->stripe_id;
+
+    livewire(UserCheckoutPage::class)
+        ->assertSet('paymentReference', $subscriptionId)
+        ->assertSet('awaitingConfirmation', false)
+        ->call('preparePayment');
+
+    $this->api->paymentIntents['pi_' . $subscriptionId] = ['status' => 'processing'];
+
+    livewire(UserCheckoutPage::class)
+        ->assertSet('awaitingConfirmation', true)
+        ->assertSee('Estamos confirmando seu pagamento');
+
+    expect($this->api->createdSubscriptions)->toHaveCount(1);
+});
+
+it('tells the buyer the Pix expired or was refused and generates another code for the same payment', function (): void {
+    $page = livewire(UserCheckoutPage::class)
+        ->set('detailsConfirmed', true)
+        ->set('taxId', '529.982.247-25')
+        ->call('generatePix');
+
+    $subscriptionId = Subscription::query()->sole()->stripe_id;
+    $this->api->paymentIntents['pi_' . $subscriptionId] = [
+        'status' => 'requires_payment_method',
+        'last_payment_error' => ['code' => 'payment_intent_payment_attempt_failed', 'type' => 'card_error'],
+    ];
+
+    $this->travel(31)->minutes();
+
+    $page->call('checkPaymentStatus')
+        ->assertSet('pixFailed', true)
+        ->assertSee('Gerar outro código')
+        ->call('regeneratePix')
+        ->assertSet('pixFailed', false)
+        ->assertSee('Aguardando pagamento');
+
+    expect($this->api->pixConfirmations)->toHaveCount(2)
+        ->and($this->api->pixConfirmations[1]['payment_intent'])->toBe('pi_' . $subscriptionId)
+        ->and($this->api->createdSubscriptions)->toHaveCount(1)
+        ->and(Subscription::query()->sole()->stripe_status)->toBe('pending');
+});
+
+it('lets a Pix paid right at the deadline through when the webhook confirms it', function (): void {
+    $page = livewire(UserCheckoutPage::class)
+        ->set('detailsConfirmed', true)
+        ->set('taxId', '529.982.247-25')
+        ->call('generatePix');
+
+    $this->travel(31)->minutes();
+    Subscription::query()->sole()->update(['stripe_status' => 'active']);
+
+    $page->call('checkPaymentStatus')
+        ->assertSet('purchaseCompleted', true)
+        ->assertSee('Boas-vindas à');
+
+    expect($this->api->pixConfirmations)->toHaveCount(1);
 });

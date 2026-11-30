@@ -31,9 +31,14 @@ is also in the URL, so "Voltar" on the payment returns to the commitment.
 **D2. Every answer comes prefilled from the account.** The buyer only confirms with OK or
 Enter.
 
-**D3. The e-mail and an existing CPF are shown, not changed.** They identify the account
-(login, discount invites, Pix payer); changing them belongs to the profile, with its own
+**D3. The e-mail and an existing CPF are not changed in the journey.** They identify the
+account (login, discount invites); changing them belongs to the profile, with its own
 checks. Without a CPF the step says it is asked in the payment.
+
+**D3b. "Seus dados" (story 661) adjusts the e-mail of the purchase, not of the account.**
+The checkout opens with the four answers to confirm. An adjusted e-mail becomes the Pix
+payer and the receipt address of this purchase (integration-stripe D6); the login stays.
+An existing CPF stays read-only there too.
 
 **D4. The name and the WhatsApp are saved when the buyer goes to the payment.** The name
 must have a surname, the WhatsApp must be a mobile with area code; it is stored as E.164
