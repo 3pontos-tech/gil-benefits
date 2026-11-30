@@ -15,7 +15,17 @@ enum SupportAreaEnum: string
 
     public function whatsappMessage(): string
     {
-        $origin = match ($this) {
+        return 'Olá! Gostaria de falar com o suporte. ' . $this->origin();
+    }
+
+    public function commercialWhatsappMessage(): string
+    {
+        return 'Olá! Quero conhecer o Flamma para minha empresa. ' . $this->origin();
+    }
+
+    private function origin(): string
+    {
+        return match ($this) {
             self::Home => 'Estou no site do Flamma, na página inicial.',
             self::Companies => 'Estou no site do Flamma, na página Para Empresas.',
             self::Collaborators => 'Estou no site do Flamma, na página Para Você.',
@@ -23,7 +33,5 @@ enum SupportAreaEnum: string
             self::EmployeePanel => 'Estou no painel do colaborador do Flamma.',
             self::CompanyPanel => 'Estou no painel da empresa do Flamma.',
         };
-
-        return 'Olá! Gostaria de falar com o suporte. ' . $origin;
     }
 }

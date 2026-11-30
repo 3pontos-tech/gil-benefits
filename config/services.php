@@ -47,6 +47,12 @@ return [
         ],
     ],
 
+    'plans' => [
+        'personal' => [
+            'price' => (float) env('SITE_PERSONAL_PLAN_PRICE', 204),
+        ],
+    ],
+
     'whatsapp' => [
         'url' => env('WHATSAPP_URL', 'https://wa.me/5511976205711?text=Flamma'),
         'support_phone' => env('WHATSAPP_SUPPORT_PHONE'),
