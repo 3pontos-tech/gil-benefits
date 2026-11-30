@@ -4,7 +4,7 @@ title: "Renewal that fails: one notice when the subscription goes into default"
 module: billing
 status: proposed
 date: 2026-11-30
-supersedes: none
+supersedes: integration-stripe/2026-11-27-stripe-payments-and-activation (D7, in part)
 affects:
   - billing
   - integration-stripe

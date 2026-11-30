@@ -84,6 +84,10 @@ cancelled: only the webhook confirms a payment, so a Pix paid right at the deadl
 goes through. Refusing the Pix Automático authorization in the bank app ends the same way
 (the first payment fails), with no mandate saved.
 
+**D8. Credits bought inside our page get Stripe's receipt.** The payment carries the
+buyer's e-mail as `receipt_email`; our screen shows the confirmation, and no receipt e-mail
+of ours is sent for credits (only test mode skips Stripe's e-mail).
+
 ## Consequences
 
 - The card data only touches Stripe's iframes; our code reads the client secret, never
