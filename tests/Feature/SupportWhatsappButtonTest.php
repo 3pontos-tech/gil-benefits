@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Models\Users\User;
+use App\Support\Whatsapp\WhatsappWidget;
 use TresPontosTech\Billing\Core\Enums\CompanyPlanStatusEnum;
 use TresPontosTech\Billing\Core\Models\CompanyPlan;
 use TresPontosTech\Company\Models\Company;
@@ -10,7 +11,10 @@ use TresPontosTech\PanelApp\Filament\Pages\EditUserProfile;
 use TresPontosTech\Permissions\Roles;
 
 beforeEach(function (): void {
-    config(['services.whatsapp.support_phone' => '5511999999999']);
+    config([
+        'services.whatsapp.support_phone' => '5511999999999',
+        'services.whatsapp.url' => 'https://wa.me/5511888888888?text=Flamma',
+    ]);
 });
 
 it('opens the support WhatsApp with the origin of each site page', function (string $route, string $area, string $origin): void {
@@ -18,8 +22,11 @@ it('opens the support WhatsApp with the origin of each site page', function (str
         ->assertOk()
         ->assertSee('href="https://wa.me/5511999999999?text=' . rawurlencode('Olá! Gostaria de falar com o suporte. ' . $origin) . '"', false)
         ->assertSee('data-support-whatsapp="' . $area . '"', false)
-        ->assertSee('target="_blank"', false)
-        ->assertSee('aria-label="Falar com o suporte pelo WhatsApp (abre em nova aba)"', false);
+        ->assertSee('href="https://wa.me/5511888888888?text=' . rawurlencode('Olá! Quero conhecer o Flamma para minha empresa. ' . $origin) . '"', false)
+        ->assertSee('data-whatsapp-widget="' . $area . '"', false)
+        ->assertSee('aria-label="Atendimento pelo WhatsApp"', false)
+        ->assertSee('aria-controls="atendimento-whatsapp-menu"', false)
+        ->assertSee('target="_blank"', false);
 })->with([
     'home' => ['site.home', 'home', 'Estou no site do Flamma, na página inicial.'],
     'companies' => ['site.companies', 'empresas', 'Estou no site do Flamma, na página Para Empresas.'],
@@ -27,15 +34,34 @@ it('opens the support WhatsApp with the origin of each site page', function (str
     'privacy' => ['site.privacy', 'privacidade', 'Estou no site do Flamma, na página de Privacidade.'],
 ]);
 
-it('shows the button on the auth pages of the customer panels', function (string $route, string $area): void {
+it('shows the widget on the signup and password reset pages of the employee panel', function (string $route): void {
     $this->get(route($route))
         ->assertOk()
-        ->assertSee('data-support-whatsapp="' . $area . '"', false);
+        ->assertSee('data-whatsapp-widget="painel_colaborador"', false);
 })->with([
-    'employee login' => ['filament.app.auth.login', 'painel_colaborador'],
-    'employee signup' => ['filament.app.auth.register', 'painel_colaborador'],
-    'employee password reset' => ['filament.app.auth.password-reset.request', 'painel_colaborador'],
-    'company login' => ['filament.company.auth.login', 'painel_empresa'],
+    'employee signup' => ['filament.app.auth.register'],
+    'employee password reset' => ['filament.app.auth.password-reset.request'],
+]);
+
+it('hides the widget on the login of the customer panels', function (string $route): void {
+    $this->get(route($route))
+        ->assertOk()
+        ->assertDontSee('data-whatsapp-widget', false);
+})->with([
+    'employee login' => ['filament.app.auth.login'],
+    'company login' => ['filament.company.auth.login'],
+]);
+
+it('hides the widget on login and checkout routes only', function (string $routeName, bool $hidden): void {
+    expect(WhatsappWidget::hiddenOnRoute($routeName))->toBe($hidden);
+})->with([
+    'employee login' => ['filament.app.auth.login', true],
+    'company login' => ['filament.company.auth.login', true],
+    'employee checkout' => ['filament.app.pages.available-subscriptions', true],
+    'company checkout' => ['filament.company.pages.available-subscriptions', true],
+    'employee signup' => ['filament.app.auth.register', false],
+    'company dashboard' => ['filament.company.pages.dashboard', false],
+    'site home' => ['site.home', false],
 ]);
 
 it('keeps the password reset token and e-mail out of the WhatsApp referrer', function (): void {
@@ -88,7 +114,7 @@ it('hides the button and posthog-js from an admin inside the company panel', fun
 
     $this->get(route('filament.company.pages.dashboard', ['tenant' => $company->slug]))
         ->assertOk()
-        ->assertDontSee('data-support-whatsapp', false)
+        ->assertDontSee('data-whatsapp-widget', false)
         ->assertDontSee('posthog.init(', false);
 });
 
@@ -108,32 +134,45 @@ it('keeps only the digits of the configured support phone', function (): void {
         ->assertSee('href="https://wa.me/5511999999999?text=', false);
 });
 
-it('hides the button without a support phone', function (?string $phone, string $route): void {
+it('keeps only the commercial channel without a support phone', function (?string $phone, string $route): void {
     config(['services.whatsapp.support_phone' => $phone]);
 
     $this->get(route($route))
         ->assertOk()
+        ->assertSee('data-whatsapp-channel="comercial"', false)
+        ->assertDontSee('data-whatsapp-channel="suporte"', false)
         ->assertDontSee('data-support-whatsapp', false);
 })->with(['null' => null, 'empty' => ''])->with([
     'site' => 'site.home',
-    'employee panel' => 'filament.app.auth.login',
-    'company panel' => 'filament.company.auth.login',
+    'employee panel' => 'filament.app.auth.register',
 ]);
+
+it('hides the widget without any WhatsApp number', function (): void {
+    config(['services.whatsapp.support_phone' => '', 'services.whatsapp.url' => '']);
+
+    $this->get(route('site.home'))
+        ->assertOk()
+        ->assertDontSee('data-whatsapp-widget', false);
+});
 
 it('hides the button from the internal team', function (Roles $role): void {
     $this->actingAs(User::factory()->create()->assignRole($role))
         ->get(route('site.home'))
         ->assertOk()
-        ->assertDontSee('data-support-whatsapp', false);
+        ->assertDontSee('data-whatsapp-widget', false);
 })->with([Roles::SuperAdmin, Roles::Admin, Roles::Consultant, Roles::Financial, Roles::CustomerSuccess]);
 
 it('keeps the commercial WhatsApp of the site CTAs apart from the support one', function (): void {
-    config(['services.whatsapp.url' => 'https://wa.me/5511888888888?text=Flamma']);
-
     $this->get(route('site.home'))
         ->assertOk()
         ->assertSee('https://wa.me/5511888888888?text=Flamma', false)
         ->assertSee('https://wa.me/5511999999999?text=', false);
+});
+
+it('takes the commercial number from the WHATSAPP_URL link', function (): void {
+    config(['services.whatsapp.url' => 'https://wa.me/55 (11) 97777-7777?text=Flamma']);
+
+    expect(WhatsappWidget::commercialPhone())->toBe('5511977777777');
 });
 
 it('accepts the area as its string value', function (): void {
