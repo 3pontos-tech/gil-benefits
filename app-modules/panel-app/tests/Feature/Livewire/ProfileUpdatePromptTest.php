@@ -7,11 +7,12 @@ use App\Models\Users\Detail;
 use App\Models\Users\User;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 use TresPontosTech\Company\Models\Company;
-use TresPontosTech\PanelApp\Actions\CheckProfileCompletenessAction;
 use TresPontosTech\PanelApp\Filament\Pages\EditUserProfile;
 use TresPontosTech\PanelApp\Livewire\ProfileUpdatePrompt;
+use TresPontosTech\User\Actions\CheckProfileCompletenessAction;
 use TresPontosTech\User\Database\Factories\UserAnamneseFactory;
 
 use function Pest\Laravel\actingAs;
@@ -166,7 +167,7 @@ describe('updating', function (): void {
 
         livewire(ProfileUpdatePrompt::class)
             ->call('update')
-            ->assertRedirect(EditUserProfile::getUrl(['focus' => 'phone']));
+            ->assertRedirect(EditUserProfile::getUrl([EditUserProfile::FOCUS_QUERY => EditUserProfile::FOCUS_PHONE]));
     });
 
     it('does not come back in the same session after leaving the profile unsaved', function (): void {
@@ -177,21 +178,42 @@ describe('updating', function (): void {
         livewire(ProfileUpdatePrompt::class)->assertSet('visible', false);
     });
 
-    it('focuses the phone only when the prompt asks for it', function (?string $focus, bool $autofocused): void {
+    it('moves the initial focus from the name to the phone only when the prompt asks for it', function (?string $focus, bool $fromPrompt): void {
         promptDetailFor($this->employee, null);
         filament()->setTenant(null);
 
-        $phone = Livewire::withQueryParams($focus === null ? [] : ['focus' => $focus])
+        $fields = Livewire::withQueryParams($focus === null ? [] : ['focus' => $focus])
             ->test(EditUserProfile::class)
             ->instance()
             ->getSchema('form')
-            ?->getFlatFields(withHidden: true)['phone_number'] ?? null;
+            ?->getFlatFields(withHidden: true) ?? [];
 
-        expect($phone?->isAutofocused())->toBe($autofocused);
+        expect($fields['name']->isAutofocused())->toBe(! $fromPrompt)
+            ->and($fields['phone_number']->isAutofocused())->toBe($fromPrompt)
+            ->and(array_key_exists('x-init', $fields['phone_number']->getExtraInputAttributes()))->toBe($fromPrompt);
     })->with([
         'from the prompt' => ['phone', true],
         'plain visit' => [null, false],
+        'unknown focus' => ['email', false],
     ]);
+
+    it('refocuses the phone once the phone input finishes wrapping it', function (): void {
+        promptDetailFor($this->employee, null);
+        filament()->setTenant(null);
+
+        $html = get(EditUserProfile::getUrl([EditUserProfile::FOCUS_QUERY => EditUserProfile::FOCUS_PHONE]))->assertOk()->getContent();
+
+        expect($html)->toContain("closest('.iti')")
+            ->and($html)->toContain('$el.focus()');
+    });
+
+    it('keeps the focus flag out of the browser reach', function (): void {
+        promptDetailFor($this->employee, null);
+        filament()->setTenant(null);
+
+        expect(fn () => livewire(EditUserProfile::class)->set('focusPhone', true))
+            ->toThrow(CannotUpdateLockedPropertyException::class);
+    });
 
     it('stops showing once the phone is saved', function (): void {
         promptDetailFor($this->employee, null);
@@ -236,7 +258,7 @@ describe('tracking', function (): void {
     it('tracks the update click before leaving for the profile', function (): void {
         livewire(ProfileUpdatePrompt::class)
             ->call('update')
-            ->assertRedirect(EditUserProfile::getUrl(['focus' => 'phone']));
+            ->assertRedirect(EditUserProfile::getUrl([EditUserProfile::FOCUS_QUERY => EditUserProfile::FOCUS_PHONE]));
 
         Http::assertSent(fn (Request $request): bool => $request['event'] === 'profile_update_popup_cta_clicked'
             && $request['properties'] === ['source' => 'flamma', '$geoip_disable' => true]);
@@ -251,5 +273,33 @@ describe('tracking', function (): void {
             ->assertSet('visible', false);
 
         Http::assertNothingSent();
+    });
+
+    it('counts a single dismissal when the prompt was open in two tabs', function (): void {
+        $first = livewire(ProfileUpdatePrompt::class);
+        $second = livewire(ProfileUpdatePrompt::class);
+
+        $first->call('dismiss', 'later');
+        $second->call('dismiss', 'close')->assertSet('visible', false);
+        $second->call('update');
+
+        expect(Http::recorded()->map(fn (array $pair): string => $pair[0]['event'])->all())
+            ->toBe(['profile_update_popup_viewed', 'profile_update_popup_dismissed']);
+    });
+
+    it('sends nothing for the internal team', function (): void {
+        $admin = actingAsAdmin(FilamentPanel::User);
+        promptDetailFor($admin, null);
+
+        livewire(ProfileUpdatePrompt::class)
+            ->assertSet('visible', true)
+            ->call('dismiss', 'later');
+
+        Http::assertNothingSent();
+    });
+
+    it('keeps the visibility out of the browser reach', function (): void {
+        expect(fn () => livewire(ProfileUpdatePrompt::class)->set('visible', true))
+            ->toThrow(CannotUpdateLockedPropertyException::class);
     });
 });

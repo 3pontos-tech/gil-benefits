@@ -8,9 +8,10 @@ use App\Models\Users\User;
 use App\Support\PostHog\PostHog;
 use Filament\Facades\Filament;
 use Illuminate\Contracts\View\View;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
-use TresPontosTech\PanelApp\Actions\CheckProfileCompletenessAction;
 use TresPontosTech\PanelApp\Filament\Pages\EditUserProfile;
+use TresPontosTech\User\Actions\CheckProfileCompletenessAction;
 
 class ProfileUpdatePrompt extends Component
 {
@@ -18,8 +19,7 @@ class ProfileUpdatePrompt extends Component
 
     public const string VIEWED_SESSION_KEY = 'panel-app.profile_update_prompt.viewed';
 
-    public const string FOCUS_PHONE_QUERY = 'phone';
-
+    #[Locked]
     public bool $visible = false;
 
     public function mount(CheckProfileCompletenessAction $checkProfileCompleteness): void
@@ -29,7 +29,7 @@ class ProfileUpdatePrompt extends Component
         $this->visible = $user instanceof User
             && $user->detail !== null
             && ! $checkProfileCompleteness->handle($user)
-            && ! session()->get(self::DISMISSED_SESSION_KEY, false);
+            && ! $this->wasDismissed();
 
         if ($this->visible && ! session()->get(self::VIEWED_SESSION_KEY, false)) {
             session()->put(self::VIEWED_SESSION_KEY, true);
@@ -39,7 +39,9 @@ class ProfileUpdatePrompt extends Component
 
     public function dismiss(string $method): void
     {
-        if (! $this->visible) {
+        if (! $this->visible || $this->wasDismissed()) {
+            $this->visible = false;
+
             return;
         }
 
@@ -51,17 +53,22 @@ class ProfileUpdatePrompt extends Component
 
     public function update(): void
     {
-        if ($this->visible) {
+        if ($this->visible && ! $this->wasDismissed()) {
             $this->close();
             $this->track('profile_update_popup_cta_clicked');
         }
 
-        $this->redirect(EditUserProfile::getUrl(['focus' => self::FOCUS_PHONE_QUERY]));
+        $this->redirect(EditUserProfile::getUrl([EditUserProfile::FOCUS_QUERY => EditUserProfile::FOCUS_PHONE]));
     }
 
     public function render(): View
     {
         return view('filament.app.profile-update-prompt');
+    }
+
+    private function wasDismissed(): bool
+    {
+        return (bool) session()->get(self::DISMISSED_SESSION_KEY, false);
     }
 
     private function close(): void
@@ -77,7 +84,7 @@ class ProfileUpdatePrompt extends Component
     {
         $user = $this->user();
 
-        if ($user instanceof User) {
+        if ($user instanceof User && ! $user->isInternalTeam()) {
             resolve(PostHog::class)->capture((string) $user->getKey(), $event, $properties);
         }
     }

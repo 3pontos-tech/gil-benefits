@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace TresPontosTech\PanelApp\Actions;
+namespace TresPontosTech\User\Actions;
 
 use App\Models\Users\User;
 

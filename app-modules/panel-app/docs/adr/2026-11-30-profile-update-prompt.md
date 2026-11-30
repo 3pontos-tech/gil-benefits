@@ -7,13 +7,14 @@ date: 2026-11-30
 author: RichardGL11
 affects:
   - panel-app
+  - user
 ---
 
 # ADR: Pop-up "Seu perfil precisa de uma atualização"
 
 **Status:** aceita · **Data:** 2026-11-30 · **Decidido por:** PO (D1 a D5), Richard (tech)
 
-Épico FLM-118, stories 675 a 680.
+Épico FLM-118, stories 675 a 679. A 680 é a validação do PO em aparelho real.
 
 ## Contexto
 
@@ -24,8 +25,9 @@ planejador não consegue chamar a pessoa e os avisos das sessões não chegam. A
 ## Decisões
 
 **D1. Mesma regra do card "Sua conta".** Perfil incompleto é telefone (`user_details.phone_number`),
-nome ou e-mail em branco. A regra vive numa action só (`CheckProfileCompletenessAction`), usada
-pelo card e pelo pop-up, para os dois nunca discordarem.
+nome ou e-mail em branco. A regra vive numa action só, `CheckProfileCompletenessAction`, no
+módulo `user`, que é dono de `users` e `user_details`. O card e o pop-up usam a mesma action, para
+os dois nunca discordarem.
 
 **D2. Sem registro em `user_details`, sem pop-up.** O telefone não tem onde ser guardado sem o CPF,
 que é obrigatório nessa tabela. Criar o registro pedindo o CPF no perfil ficou fora do épico.
@@ -44,13 +46,17 @@ anamnese incompleta, então o pop-up só aparece quando ele volta à home depois
 "Atualizar agora" gravam um marcador na sessão e nada no perfil. O logout invalida a sessão, então
 o pop-up volta no próximo login enquanto o perfil estiver incompleto.
 
-**D7. "Atualizar agora" abre Meu perfil com o telefone em foco.** O link leva `?focus=phone`, e a
-página liga o `autofocus` do campo de telefone na aba "Informações pessoais", que já é a primeira.
+**D7. "Atualizar agora" abre Meu perfil com o telefone em foco.** O link leva `?focus=phone`. A
+página tira o `autofocus` que o Filament põe no nome e foca o telefone na aba "Informações
+pessoais", que já é a primeira. O foco é dado depois que o campo de telefone termina de montar,
+porque a biblioteca do campo move o input para dentro de um wrapper e ele perderia o foco.
 
 **D8. Medição no PostHog pelo servidor, sem dado pessoal.** Três eventos com o helper do projeto,
-pelo id do usuário no Flamma: `profile_update_popup_viewed` (uma vez por login),
+pelo id do usuário no Flamma e nunca para a equipe interna (`isInternalTeam()`), como já faz o
+script do navegador: `profile_update_popup_viewed` (uma vez por login),
 `profile_update_popup_dismissed` (com `method`: `close` para o X ou Esc, `later` para "Agora não")
-e `profile_update_popup_cta_clicked`. Sem chave configurada, nada sai e o pop-up funciona igual.
+e `profile_update_popup_cta_clicked`. Cada login gera no máximo um evento de dispensa ou de clique,
+mesmo com o pop-up aberto em várias abas. Sem chave configurada, nada sai e o pop-up funciona igual.
 
 ## Consequências
 

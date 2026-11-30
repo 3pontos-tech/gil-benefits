@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use App\Models\Users\Detail;
 use App\Models\Users\User;
-use TresPontosTech\PanelApp\Actions\CheckProfileCompletenessAction;
+use TresPontosTech\User\Actions\CheckProfileCompletenessAction;
 
 function profileOf(?string $name, ?string $email, ?string $phone): User
 {

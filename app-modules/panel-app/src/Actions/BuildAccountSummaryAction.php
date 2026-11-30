@@ -6,6 +6,7 @@ namespace TresPontosTech\PanelApp\Actions;
 
 use App\Models\Users\User;
 use TresPontosTech\PanelApp\DTOs\AccountSummaryRow;
+use TresPontosTech\User\Actions\CheckProfileCompletenessAction;
 
 class BuildAccountSummaryAction
 {

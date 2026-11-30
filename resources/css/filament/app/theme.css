@@ -1105,17 +1105,17 @@
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    gap: 32px;
+    gap: var(--apt-space);
     width: 100%;
     max-width: 606px;
     margin: auto;
-    padding: 32px 16px;
+    padding: var(--apt-space) 16px;
     border-radius: 4px;
     background-color: #fbfbff;
     font-family: 'Space Grotesk', sans-serif;
 
     @media (min-width: 640px) {
-        padding: 64px 32px;
+        padding: calc(var(--apt-space) * 2) var(--apt-space);
     }
 }
 
@@ -1130,7 +1130,7 @@
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 32px;
+    gap: var(--apt-space);
     width: 100%;
 }
 
@@ -1143,7 +1143,7 @@
 
 .fi-ap-profile-prompt-title {
     margin: 0;
-    font-size: 32px;
+    font-size: var(--apt-text-xl);
     font-weight: 700;
     line-height: 44px;
     color: #09090a;
@@ -1151,7 +1151,7 @@
 }
 
 .fi-ap-profile-prompt-highlight {
-    background-image: linear-gradient(160deg, #fd0342 15.422%, #ff803c 84.578%);
+    background-image: linear-gradient(160deg, var(--brand-primary) 15.422%, var(--brand-secondary) 84.578%);
     background-clip: text;
     -webkit-background-clip: text;
     color: transparent;
@@ -1159,7 +1159,7 @@
 
 .fi-ap-profile-prompt-description {
     margin: 0;
-    font-size: 16px;
+    font-size: var(--apt-text-md);
     line-height: 20px;
     color: #4f4f4f;
 }
@@ -1169,14 +1169,14 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 16px;
-    padding: 16px 32px;
+    padding: 16px var(--apt-space);
     border: 1px solid rgb(225 24 39 / 0.32);
     border-radius: 4px;
     background-color: rgb(225 24 39 / 0.12);
 
     & p {
         margin: 0;
-        font-size: 14px;
+        font-size: var(--apt-text-sm);
         line-height: 16px;
         color: #4f4f4f;
     }
@@ -1200,7 +1200,7 @@
 
     @media (min-width: 640px) {
         flex-direction: row;
-        gap: 32px;
+        gap: var(--apt-space);
 
         & > button {
             flex: 1 0 0;
@@ -1214,9 +1214,9 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 12px 32px;
+    padding: 12px var(--apt-space);
     border-radius: 4px;
-    font-size: 16px;
+    font-size: var(--apt-text-md);
     font-weight: 700;
     line-height: 20px;
     white-space: nowrap;
@@ -1231,7 +1231,7 @@
 
 .fi-ap-profile-prompt-update {
     border: 1px solid #70707a;
-    background-image: linear-gradient(158deg, #fd0342 15.422%, #ff803c 84.578%);
+    background-image: linear-gradient(158deg, var(--brand-primary) 15.422%, var(--brand-secondary) 84.578%);
     color: #fdfdfd;
 
     &:disabled {
