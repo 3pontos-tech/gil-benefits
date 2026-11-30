@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 use TresPontosTech\Billing\Core\BillingManager;
+use TresPontosTech\Billing\Core\Contracts\SupportsEmbeddedCheckout;
 use TresPontosTech\Billing\Core\DTOs\CheckoutData;
 use TresPontosTech\Billing\Core\DTOs\CheckoutDiscount;
 use TresPontosTech\Billing\Core\Entities\PlanEntity;
@@ -112,6 +113,12 @@ class UserSubscriptionPage extends Page
 
         $plan = resolve(PlanRepository::class)->get($planSlug);
         $this->selectedPlanSlug = $planSlug;
+
+        if (resolve(BillingManager::class)->getDriver($plan->provider) instanceof SupportsEmbeddedCheckout) {
+            $this->redirect(UserCheckoutPage::getUrl(array_filter(['plan' => $plan->slug, 'offer' => $offerKey])));
+
+            return;
+        }
 
         // O servidor refaz a lista e nunca confia no valor ou no percentual vindos da tela: do cliente vem só a key.
         $offer = null;

@@ -4,6 +4,7 @@ use App\Filament\FilamentPanel;
 use App\Models\Users\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Http;
 use TresPontosTech\Billing\Core\Enums\BillableTypeEnum;
 use TresPontosTech\Billing\Core\Enums\PriceAudienceEnum;
@@ -119,6 +120,23 @@ it('redirects employee to subscription page when company is active but employee 
 
     expect($response->getStatusCode())->toBe(302)
         ->and($response->headers->get('Location'))->toContain('available-subscriptions');
+});
+
+it('lets an employee without a plan into the checkout', function (): void {
+    $this->company->subscriptions()->create([
+        'type' => 'company',
+        'stripe_id' => 'sub_company_active_' . uniqid(),
+        'stripe_status' => 'active',
+    ]);
+    $plan = Plan::factory()->active()->stripe()->state(['type' => BillableTypeEnum::User])->create(['slug' => 'user-gold']);
+    Price::factory()->for($plan, 'plan')->create();
+
+    $request = Request::create('/app/' . $this->company->slug . '/checkout');
+    $request->setRouteResolver(fn () => resolve(Router::class)->getRoutes()->match($request));
+
+    $response = $this->middleware->handle($request, $this->next);
+
+    expect($response->getContent())->toBe('ok');
 });
 
 it('allows access when both company and employee have active subscriptions', function (): void {
