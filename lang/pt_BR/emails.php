@@ -128,6 +128,22 @@ return [
         ],
     ],
     'billing' => [
+        'payment_failed' => [
+            'subject' => 'Não conseguimos cobrar a mensalidade do :plan',
+            'preheader' => 'Seu acesso continua por enquanto. Veja como regularizar.',
+            'heading_1' => 'Sua mensalidade',
+            'heading_2' => 'não foi paga',
+            'greeting' => 'Olá, :name.',
+            'intro' => 'Tentamos cobrar a mensalidade do **:plan** e o pagamento não passou. Seu acesso continua por enquanto.',
+            'fix_light' => 'Como',
+            'fix_bold' => 'regularizar',
+            'fix_card' => 'No cartão: entre na plataforma, abra **Assinatura** no seu perfil e atualize o cartão ou confira o limite.',
+            'fix_pix' => 'No Pix Automático: confira no app do seu banco se a autorização da cobrança mensal continua ativa.',
+            'retries' => 'Vamos tentar cobrar de novo nos próximos dias. Se nenhuma tentativa der certo, a assinatura é cancelada e o acesso termina.',
+            'cta_bold' => 'Resolva agora',
+            'cta_light' => 'em poucos minutos',
+            'button' => 'Entrar na :app',
+        ],
         'purchase_receipt' => [
             'subject' => 'Boas-vindas à :app: seu comprovante',
             'preheader' => 'Sua assinatura do :plan está ativa. O comprovante está aqui.',

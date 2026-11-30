@@ -6,6 +6,7 @@ use App\Models\Users\User;
 use Illuminate\Support\Facades\Mail;
 use TresPontosTech\Billing\Core\DTOs\CheckoutData;
 use TresPontosTech\Billing\Core\Enums\BillingProviderEnum;
+use TresPontosTech\Billing\Core\Mail\PaymentFailedMail;
 use TresPontosTech\Billing\Core\Mail\PurchaseReceiptMail;
 use TresPontosTech\Billing\Core\Models\Plan;
 use TresPontosTech\Billing\Core\Models\Price;
@@ -84,4 +85,37 @@ it('does not e-mail a receipt while the payment is pending nor again on the rene
     stripeSubscriptionUpdated($this->subscriptionId);
 
     Mail::assertSentCount(1);
+});
+
+it('e-mails the receipt to the address the buyer chose on the checkout', function (): void {
+    $this->api->subscriptions[$this->subscriptionId]['status'] = 'active';
+    $this->api->subscriptions[$this->subscriptionId]['metadata'] = ['receipt_email' => 'financeiro@example.com'];
+
+    stripeSubscriptionUpdated($this->subscriptionId);
+
+    Mail::assertSent(PurchaseReceiptMail::class, fn (PurchaseReceiptMail $mail): bool => $mail->hasTo('financeiro@example.com') && ! $mail->hasTo('pessoa@example.com'));
+});
+
+it('warns the subscriber once when the renewal cannot be charged', function (): void {
+    $this->api->subscriptions[$this->subscriptionId]['status'] = 'active';
+    stripeSubscriptionUpdated($this->subscriptionId);
+
+    $this->api->subscriptions[$this->subscriptionId]['status'] = 'past_due';
+    stripeSubscriptionUpdated($this->subscriptionId);
+    stripeSubscriptionUpdated($this->subscriptionId);
+
+    Mail::assertSent(PaymentFailedMail::class, 1);
+    Mail::assertSent(PaymentFailedMail::class, function (PaymentFailedMail $mail): bool {
+        $mail->assertSeeInHtml('Gold')->assertSeeInHtml('Pix Automático');
+
+        return $mail->hasTo('pessoa@example.com');
+    });
+});
+
+it('does not send the default warning for a purchase that was never paid', function (): void {
+    $this->api->subscriptions[$this->subscriptionId]['status'] = 'past_due';
+
+    stripeSubscriptionUpdated($this->subscriptionId);
+
+    Mail::assertNotSent(PaymentFailedMail::class);
 });
