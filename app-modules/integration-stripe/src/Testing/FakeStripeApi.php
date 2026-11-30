@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace TresPontosTech\IntegrationStripe\Testing;
 
 use Stripe\Checkout\Session;
+use Stripe\PaymentIntent;
 use Stripe\StripeClient;
 use Stripe\Subscription;
 use Throwable;
 use TresPontosTech\IntegrationStripe\DTO\CheckoutSessionDTO;
 use TresPontosTech\IntegrationStripe\DTO\CouponDTO;
+use TresPontosTech\IntegrationStripe\DTO\PixConfirmationDTO;
+use TresPontosTech\IntegrationStripe\DTO\SubscriptionPaymentDTO;
 use TresPontosTech\IntegrationStripe\StripeApi;
 
 /**
@@ -48,6 +51,12 @@ final class FakeStripeApi extends StripeApi
 
     /** @var array<string, array<string, mixed>> */
     public array $sessions = [];
+
+    /** @var list<SubscriptionPaymentDTO> */
+    public array $createdSubscriptions = [];
+
+    /** @var list<array{payment_intent: string, confirmation: PixConfirmationDTO}> */
+    public array $pixConfirmations = [];
 
     /** Thrown once by the next read, to exercise retries. */
     public ?Throwable $nextReadFails = null;
@@ -107,6 +116,75 @@ final class FakeStripeApi extends StripeApi
         $this->failIfAsked();
 
         return Subscription::constructFrom($this->subscriptions[$id] + ['id' => $id]);
+    }
+
+    /**
+     * The subscription is kept in `$subscriptions` as Stripe would answer it, with an open
+     * first invoice, so a later read finds it.
+     */
+    public function createSubscription(SubscriptionPaymentDTO $subscription): Subscription
+    {
+        $this->createdSubscriptions[] = $subscription;
+        $id = 'sub_fake' . $this->next();
+
+        $this->subscriptions[$id] = [
+            'status' => 'incomplete',
+            'metadata' => [],
+            'cancel_at_period_end' => false,
+            'items' => ['object' => 'list', 'data' => [['current_period_end' => now()->addMonth()->getTimestamp()]]],
+            'default_payment_method' => ['object' => 'payment_method', 'type' => 'card', 'card' => ['brand' => 'visa', 'last4' => '4242']],
+            'latest_invoice' => [
+                'object' => 'invoice',
+                'id' => 'in_' . $id,
+                'number' => 'FAKE-0001',
+                'hosted_invoice_url' => 'https://invoice.stripe.test/in_' . $id,
+                'amount_due' => 25000,
+                'amount_paid' => 25000,
+                'status_transitions' => ['paid_at' => now()->getTimestamp()],
+                'confirmation_secret' => ['type' => 'payment_intent', 'client_secret' => 'pi_' . $id . '_secret_fake'],
+            ],
+        ];
+
+        return $this->retrieveSubscription($id);
+    }
+
+    public function retrieveSubscriptionWithPayment(string $id): Subscription
+    {
+        return $this->retrieveSubscription($id);
+    }
+
+    public function retrieveSubscriptionForReceipt(string $id): Subscription
+    {
+        return $this->retrieveSubscription($id);
+    }
+
+    public function nextInvoiceAmount(string $subscriptionId): int
+    {
+        return 25000;
+    }
+
+    public function invoicePaymentIntent(string $invoiceId): PaymentIntent
+    {
+        return PaymentIntent::constructFrom(['id' => 'pi_' . substr($invoiceId, 3)]);
+    }
+
+    public function confirmPix(string $paymentIntentId, PixConfirmationDTO $confirmation): PaymentIntent
+    {
+        $this->pixConfirmations[] = ['payment_intent' => $paymentIntentId, 'confirmation' => $confirmation];
+
+        return PaymentIntent::constructFrom([
+            'id' => $paymentIntentId,
+            'status' => 'requires_action',
+            'next_action' => [
+                'type' => 'pix_display_qr_code',
+                'pix_display_qr_code' => [
+                    'data' => '00020101021226850014br.gov.bcb.pix-fake',
+                    'image_url_svg' => 'https://qr.stripe.test/' . $paymentIntentId . '.svg',
+                    'image_url_png' => 'https://qr.stripe.test/' . $paymentIntentId . '.png',
+                    'expires_at' => now()->addSeconds($confirmation->expiresAfterSeconds)->getTimestamp(),
+                ],
+            ],
+        ]);
     }
 
     public function cancelAtPeriodEnd(string $subscriptionId): void
