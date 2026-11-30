@@ -15,17 +15,18 @@ final readonly class PixConfirmationDTO
     public function __construct(
         public PixPayer $payer,
         public int $expiresAfterSeconds,
+        public bool $savesMandate = true,
     ) {}
 
     /**
-     * `mandate_data` is required because the payment saves the Pix Automático mandate for
-     * the renewals.
+     * `mandate_data` is required when the payment saves the Pix Automático mandate for the
+     * renewals; a one-off payment (credits) has no mandate to accept.
      *
      * @return array<string, mixed>
      */
     public function toArray(): array
     {
-        return [
+        $confirmation = [
             'payment_method_data' => [
                 'type' => 'pix',
                 'billing_details' => [
@@ -37,7 +38,10 @@ final readonly class PixConfirmationDTO
             'payment_method_options' => [
                 'pix' => ['expires_after_seconds' => $this->expiresAfterSeconds],
             ],
-            'mandate_data' => [
+        ];
+
+        if ($this->savesMandate) {
+            $confirmation['mandate_data'] = [
                 'customer_acceptance' => [
                     'type' => 'online',
                     'online' => [
@@ -45,7 +49,9 @@ final readonly class PixConfirmationDTO
                         'user_agent' => $this->payer->userAgent,
                     ],
                 ],
-            ],
-        ];
+            ];
+        }
+
+        return $confirmation;
     }
 }

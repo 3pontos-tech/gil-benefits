@@ -8,7 +8,9 @@ use App\Models\Users\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Str;
+use Stripe\Charge;
 use Stripe\Invoice;
+use Stripe\PaymentIntent;
 use Stripe\PaymentMethod;
 use Stripe\Subscription as StripeSubscription;
 use TresPontosTech\Billing\Core\Contracts\BillingContract;
@@ -26,6 +28,7 @@ use TresPontosTech\Billing\Core\DTOs\PixCharge;
 use TresPontosTech\Billing\Core\DTOs\PixPayer;
 use TresPontosTech\Billing\Core\DTOs\SubscriptionDTO;
 use TresPontosTech\Billing\Core\Enums\BillingProviderEnum;
+use TresPontosTech\Billing\Core\Enums\EmbeddedPaymentStateEnum;
 use TresPontosTech\Billing\Core\Enums\SeatPricingTierEnum;
 use TresPontosTech\Billing\Core\Events\Customer\BillingCustomerRegistered;
 use TresPontosTech\Billing\Core\Events\Subscription\SubscriptionCreated;
@@ -33,11 +36,15 @@ use TresPontosTech\Billing\Core\Models\BillingCustomer;
 use TresPontosTech\Billing\Core\Models\Price;
 use TresPontosTech\Company\Models\Company;
 use TresPontosTech\Credits\Contracts\SupportsCreditPurchase;
+use TresPontosTech\Credits\Contracts\SupportsEmbeddedCreditPurchase;
 use TresPontosTech\Credits\DTOs\CreditOrderDTO;
+use TresPontosTech\Credits\Enums\CreditOrderStatusEnum;
 use TresPontosTech\Credits\Events\CreditOrderPlaced;
+use TresPontosTech\Credits\Models\CreditOrder;
 use TresPontosTech\IntegrationStripe\DTO\CheckoutLineItemDTO;
 use TresPontosTech\IntegrationStripe\DTO\CheckoutSessionDTO;
 use TresPontosTech\IntegrationStripe\DTO\CouponDTO;
+use TresPontosTech\IntegrationStripe\DTO\CreditPaymentDTO;
 use TresPontosTech\IntegrationStripe\DTO\PixConfirmationDTO;
 use TresPontosTech\IntegrationStripe\DTO\SubscriptionPaymentDTO;
 use TresPontosTech\IntegrationStripe\Exceptions\StripeCheckoutException;
@@ -49,7 +56,7 @@ use TresPontosTech\IntegrationStripe\Exceptions\StripeCheckoutException;
  * inline, a person pays the catalog price created by `stripe:plan:create`, and credits
  * are charged inline at `credits.price_in_cents`.
  */
-final readonly class StripeAdapter implements BillingContract, SupportsCheckoutDiscount, SupportsCreditPurchase, SupportsEmbeddedCheckout, SupportsLimitedDurationDiscount, SupportsSubscriptionCancellation
+final readonly class StripeAdapter implements BillingContract, SupportsCheckoutDiscount, SupportsCreditPurchase, SupportsEmbeddedCheckout, SupportsEmbeddedCreditPurchase, SupportsLimitedDurationDiscount, SupportsSubscriptionCancellation
 {
     public function __construct(
         private StripeApi $api,
@@ -112,6 +119,11 @@ final readonly class StripeAdapter implements BillingContract, SupportsCheckoutD
         return is_string($key) && $key !== '' ? $key : null;
     }
 
+    public function offersPix(int $amountCents): bool
+    {
+        return $this->acceptsPix($amountCents);
+    }
+
     /**
      * The pending row is keyed by the `sub_…` id from the start: the subscription exists
      * before the buyer pays, so there is no checkout reference to move later. Only catalog
@@ -126,7 +138,8 @@ final readonly class StripeAdapter implements BillingContract, SupportsCheckoutD
             ->with('plan')
             ->firstOrFail();
 
-        $openPayment = $openPaymentReference === null ? null : $this->openSubscriptionPayment($billable, $openPaymentReference);
+        $metadata = $this->receiptMetadata($data);
+        $openPayment = $openPaymentReference === null ? null : $this->openSubscriptionPayment($billable, $openPaymentReference, $metadata);
 
         if ($openPayment instanceof EmbeddedPayment) {
             return $openPayment;
@@ -139,6 +152,7 @@ final readonly class StripeAdapter implements BillingContract, SupportsCheckoutD
             lineItem: CheckoutLineItemDTO::catalog($price->provider_price_id, $data->quantity),
             pixMandateCents: $this->acceptsPix($fullAmountCents) ? $fullAmountCents : null,
             couponId: $this->couponFor($data->discount, $fullAmountCents),
+            metadata: $metadata,
         ));
 
         event(new SubscriptionCreated(new SubscriptionDTO(
@@ -158,17 +172,13 @@ final readonly class StripeAdapter implements BillingContract, SupportsCheckoutD
 
     public function generatePix(Company|User $billable, string $paymentReference, PixPayer $payer): PixCharge
     {
-        $subscriptionId = $billable->subscriptions()
-            ->where('stripe_id', $paymentReference)
-            ->where('stripe_status', 'pending')
-            ->firstOrFail()
-            ->stripe_id;
-
-        $invoiceId = $this->api->retrieveSubscription($subscriptionId)->latest_invoice;
+        $isCreditPayment = $this->isCreditPayment($paymentReference);
 
         $intent = $this->api->confirmPix(
-            $this->api->invoicePaymentIntent(is_string($invoiceId) ? $invoiceId : (string) $invoiceId?->id)->id,
-            new PixConfirmationDTO($payer, (int) config('stripe.pix_expires_after_seconds')),
+            $isCreditPayment
+                ? (string) $this->ownPendingCreditOrder($billable, $paymentReference)->checkout_id
+                : $this->subscriptionPaymentIntent($this->ownPendingSubscriptionId($billable, $paymentReference))->id,
+            new PixConfirmationDTO($payer, (int) config('stripe.pix_expires_after_seconds'), savesMandate: ! $isCreditPayment),
         );
 
         $qrCode = ($intent->next_action?->toArray()['pix_display_qr_code'] ?? []) + ['data' => null, 'image_url_svg' => null, 'expires_at' => null];
@@ -188,6 +198,10 @@ final readonly class StripeAdapter implements BillingContract, SupportsCheckoutD
 
     public function paymentReceipt(Company|User $billable, string $paymentReference): PaymentReceipt
     {
+        if ($this->isCreditPayment($paymentReference)) {
+            return $this->creditReceipt($billable, $paymentReference);
+        }
+
         $subscriptionId = $billable->subscriptions()
             ->where('stripe_id', $paymentReference)
             ->firstOrFail()
@@ -210,7 +224,74 @@ final readonly class StripeAdapter implements BillingContract, SupportsCheckoutD
             nextChargeCents: $subscription->cancel_at_period_end ? null : $this->api->nextInvoiceAmount($subscriptionId),
             paidWithPix: $subscription->default_payment_method instanceof PaymentMethod && $subscription->default_payment_method->type === 'pix',
             receiptUrl: $invoice->hosted_invoice_url,
+            sentTo: $this->receiptEmail($subscription->metadata->toArray()),
         );
+    }
+
+    public function paymentState(Company|User $billable, string $paymentReference): EmbeddedPaymentStateEnum
+    {
+        if ($this->isCreditPayment($paymentReference)) {
+            $order = $this->ownCreditOrder($billable, $paymentReference);
+
+            return $order->isPaid()
+                ? EmbeddedPaymentStateEnum::Processing
+                : $this->intentState($this->api->retrievePaymentIntent($paymentReference));
+        }
+
+        $row = $billable->subscriptions()->where('stripe_id', $paymentReference)->firstOrFail();
+
+        if ($row->stripe_status !== 'pending') {
+            return $row->valid() ? EmbeddedPaymentStateEnum::Processing : EmbeddedPaymentStateEnum::Closed;
+        }
+
+        $subscription = $this->api->retrieveSubscription($paymentReference);
+
+        return match ($subscription->status) {
+            'active', 'trialing' => EmbeddedPaymentStateEnum::Processing,
+            'incomplete' => $this->intentState($this->subscriptionPaymentIntent($paymentReference)),
+            default => EmbeddedPaymentStateEnum::Closed,
+        };
+    }
+
+    /**
+     * A Payment Intent, not a hosted session: the order is keyed by the `pi_…` id, and the
+     * webhook settles it on `payment_intent.succeeded`. Only the open payment of the same
+     * quantity is reused; anything else opens a new order.
+     */
+    public function startCreditPayment(Company|User $billable, Company $company, int $quantity, ?string $openPaymentReference = null): EmbeddedPayment
+    {
+        $order = new CreditOrderDTO(
+            provider: BillingProviderEnum::Stripe,
+            billable: $billable,
+            company: $company,
+            quantity: $quantity,
+        );
+
+        if ($openPaymentReference !== null && $this->isCreditPayment($openPaymentReference)) {
+            $open = CreditOrder::query()
+                ->whereMorphedTo('billable', $billable)
+                ->where('checkout_id', $openPaymentReference)
+                ->where('quantity', $quantity)
+                ->where('status', CreditOrderStatusEnum::Pending)
+                ->exists();
+            $intent = $open ? $this->api->retrievePaymentIntent($openPaymentReference) : null;
+
+            if ($intent instanceof PaymentIntent && in_array($this->intentState($intent), [EmbeddedPaymentStateEnum::Open, EmbeddedPaymentStateEnum::Failed], true)) {
+                return new EmbeddedPayment(reference: $intent->id, clientSecret: (string) $intent->client_secret, amountCents: $intent->amount);
+            }
+        }
+
+        $intent = $this->api->createPaymentIntent(new CreditPaymentDTO(
+            customerId: $this->customerFor($billable),
+            amountCents: $order->amountCents(),
+            currency: $this->currency(),
+            acceptsPix: $this->acceptsPix($order->amountCents()),
+            quantity: $quantity,
+        ));
+
+        event(new CreditOrderPlaced($order->withCheckout($intent->id)));
+
+        return new EmbeddedPayment(reference: $intent->id, clientSecret: (string) $intent->client_secret, amountCents: $intent->amount);
     }
 
     public function purchaseCredits(Company|User $billable, Company $company, int $quantity, string $successUrl, string $cancelUrl): string
@@ -308,7 +389,10 @@ final readonly class StripeAdapter implements BillingContract, SupportsCheckoutD
      * Only the payment this page opened: a subscription from an earlier visit may carry
      * another discount, so it is left for Stripe to expire.
      */
-    private function openSubscriptionPayment(Company|User $billable, string $reference): ?EmbeddedPayment
+    /**
+     * @param  array<string, string>  $metadata
+     */
+    private function openSubscriptionPayment(Company|User $billable, string $reference, array $metadata): ?EmbeddedPayment
     {
         $isOwnPendingPayment = $billable->subscriptions()
             ->where('stripe_id', $reference)
@@ -321,10 +405,111 @@ final readonly class StripeAdapter implements BillingContract, SupportsCheckoutD
 
         $subscription = $this->api->retrieveSubscriptionWithPayment($reference);
 
-        return $subscription->status === 'incomplete' ? $this->embeddedPayment($subscription) : null;
+        if ($subscription->status !== 'incomplete') {
+            return null;
+        }
+
+        if ($metadata !== [] && array_intersect_assoc($metadata, $subscription->metadata->toArray()) !== $metadata) {
+            $this->api->updateSubscriptionMetadata($reference, $metadata);
+        }
+
+        return $this->embeddedPayment($subscription);
     }
 
-    private function paymentMethodLabel(string|PaymentMethod|null $paymentMethod): string
+    private function isCreditPayment(string $paymentReference): bool
+    {
+        return str_starts_with($paymentReference, 'pi_');
+    }
+
+    private function ownCreditOrder(Company|User $billable, string $paymentIntentId): CreditOrder
+    {
+        return CreditOrder::query()
+            ->whereMorphedTo('billable', $billable)
+            ->where('provider', BillingProviderEnum::Stripe)
+            ->where('checkout_id', $paymentIntentId)
+            ->firstOrFail();
+    }
+
+    private function ownPendingCreditOrder(Company|User $billable, string $paymentIntentId): CreditOrder
+    {
+        $order = $this->ownCreditOrder($billable, $paymentIntentId);
+
+        throw_if($order->isPaid(), StripeCheckoutException::class, 'The credit order is already paid.');
+
+        return $order;
+    }
+
+    private function ownPendingSubscriptionId(Company|User $billable, string $paymentReference): string
+    {
+        return $billable->subscriptions()
+            ->where('stripe_id', $paymentReference)
+            ->where('stripe_status', 'pending')
+            ->firstOrFail()
+            ->stripe_id;
+    }
+
+    private function subscriptionPaymentIntent(string $subscriptionId): PaymentIntent
+    {
+        $invoice = $this->api->retrieveSubscription($subscriptionId)->latest_invoice;
+
+        return $this->api->invoicePaymentIntent(is_string($invoice) ? $invoice : (string) $invoice?->id);
+    }
+
+    /**
+     * `requires_action` is still open: a card waiting for the bank (3DS) that was abandoned,
+     * or a Pix not paid yet; confirming again does not charge twice. A Pix that expires or is
+     * refused goes back to `requires_payment_method` with the error of that attempt (checked in
+     * test mode with `expire_immediately@`).
+     */
+    private function intentState(PaymentIntent $intent): EmbeddedPaymentStateEnum
+    {
+        return match (true) {
+            in_array($intent->status, ['processing', 'succeeded'], true) => EmbeddedPaymentStateEnum::Processing,
+            $intent->status === 'canceled' => EmbeddedPaymentStateEnum::Closed,
+            $intent->status === 'requires_payment_method' && $intent->last_payment_error !== null => EmbeddedPaymentStateEnum::Failed,
+            default => EmbeddedPaymentStateEnum::Open,
+        };
+    }
+
+    private function creditReceipt(Company|User $billable, string $paymentIntentId): PaymentReceipt
+    {
+        $this->ownCreditOrder($billable, $paymentIntentId);
+        $intent = $this->api->retrievePaymentIntent($paymentIntentId);
+        $charge = $intent->latest_charge;
+
+        return new PaymentReceipt(
+            number: null,
+            amountPaidCents: $intent->amount_received ?: $intent->amount,
+            paidAt: $this->stripeDate($charge instanceof Charge ? $charge->created : $intent->created),
+            paymentMethod: $this->paymentMethodLabel($intent->payment_method, recurring: false),
+            nextChargeAt: null,
+            nextChargeCents: null,
+            paidWithPix: $intent->payment_method instanceof PaymentMethod && $intent->payment_method->type === 'pix',
+            receiptUrl: $charge instanceof Charge ? $charge->receipt_url : null,
+        );
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function receiptMetadata(CheckoutData $data): array
+    {
+        $email = $data->metadata[self::RECEIPT_EMAIL] ?? null;
+
+        return is_string($email) && $email !== '' ? [self::RECEIPT_EMAIL => $email] : [];
+    }
+
+    /**
+     * @param  array<string, mixed>  $metadata
+     */
+    private function receiptEmail(array $metadata): ?string
+    {
+        $email = $metadata[self::RECEIPT_EMAIL] ?? null;
+
+        return is_string($email) && $email !== '' ? $email : null;
+    }
+
+    private function paymentMethodLabel(string|PaymentMethod|null $paymentMethod, bool $recurring = true): string
     {
         if (! $paymentMethod instanceof PaymentMethod) {
             return 'Pagamento aprovado';
@@ -332,7 +517,7 @@ final readonly class StripeAdapter implements BillingContract, SupportsCheckoutD
 
         return match ($paymentMethod->type) {
             'card' => sprintf('Cartão de crédito •••• %s', $paymentMethod->card?->last4),
-            'pix' => 'Pix Automático',
+            'pix' => $recurring ? 'Pix Automático' : 'Pix',
             default => 'Pagamento aprovado',
         };
     }

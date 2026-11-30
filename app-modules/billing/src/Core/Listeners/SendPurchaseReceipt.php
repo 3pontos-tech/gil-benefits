@@ -22,6 +22,7 @@ use TresPontosTech\Billing\Core\Models\Subscriptions\Subscription;
  * not answer, the queue tries again later.
  *
  * Only people: a company buys through the hosted checkout, and the gateway sends its receipts.
+ * It goes to the e-mail the buyer chose on the checkout, which may not be the login.
  */
 final class SendPurchaseReceipt implements ShouldQueue
 {
@@ -57,10 +58,12 @@ final class SendPurchaseReceipt implements ShouldQueue
             return;
         }
 
-        Mail::to($user)->send(new PurchaseReceiptMail(
+        $receipt = $driver->paymentReceipt($user, $subscription->stripe_id);
+
+        Mail::to($receipt->sentTo ?? $user)->send(new PurchaseReceiptMail(
             user: $user,
             planName: $plan->name,
-            receipt: $driver->paymentReceipt($user, $subscription->stripe_id),
+            receipt: $receipt,
         ));
     }
 }

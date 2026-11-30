@@ -40,9 +40,12 @@ the page opens, with both methods and the Pix Automático mandate capped at the 
 (the cap rule of `stripe-payments-and-activation`). Switching between Cartão and Pix does
 not create another subscription.
 
-**D2. Only the payment this page opened is reused.** Paying again or switching to Pix on
-the same page returns that subscription while it is still `incomplete`. A new visit opens a
-new one: the earlier subscription may carry another coupon, and Stripe expires it
+**D2. Only the payment this purchase opened is reused.** Paying again or switching to Pix
+returns that subscription while it is still `incomplete`. The reference is kept in the
+session under the plan and the coupon, so a page reloaded after a dropped connection asks
+Stripe where the payment stands: still open, it is reused (no second charge); paid or being
+processed, the page goes straight to the wait; expired, it is forgotten. A purchase with
+another plan or coupon opens a new one, and Stripe expires the old one
 (`incomplete_expired`, after 23 hours), which the webhook turns into `inactive`.
 
 **D2b. It is the default checkout, coupons included.** The plan list sends every purchase
@@ -61,6 +64,26 @@ the buyer's name, e-mail and CPF; the answer is the same `pix_display_qr_code`. 
 screen then needs no Stripe.js at all, and generating it twice returns the same code.
 Story 665 described `confirmPixPayment` with `handleActions: false`; this replaces it.
 
+**D5. Credits use the same screen, as a one-off Payment Intent.** No subscription,
+no saved card, no Pix Automático mandate (the Pix confirmation leaves out `mandate_data`,
+checked in test mode). The credit order is keyed by the `pi_…` id and settled on
+`payment_intent.succeeded`, re-reading the intent; settling twice is a no-op. The company
+buys for itself in the company panel; a person buys for themself, in the current company,
+in the user panel.
+
+**D6. The receipt e-mail chosen on the checkout travels in the subscription metadata**
+(`receipt_email`), so the webhook-side e-mail reaches it without a table of ours. The login
+e-mail of the account does not change.
+
+**D7. A Pix that expires or is refused is retried on the same payment.** Stripe moves the
+intent back to `requires_payment_method` with `last_payment_error` (checked in test mode
+with `expire_immediately@`), and confirming it again returns a new code. While a Pix is on
+screen the page asks Stripe every fourth poll, and always once the code expired; on failure
+it offers "Gerar outro código". The order stays pending on our side and nothing is
+cancelled: only the webhook confirms a payment, so a Pix paid right at the deadline still
+goes through. Refusing the Pix Automático authorization in the bank app ends the same way
+(the first payment fails), with no mandate saved.
+
 ## Consequences
 
 - The card data only touches Stripe's iframes; our code reads the client secret, never
@@ -70,3 +93,5 @@ Story 665 described `confirmPixPayment` with `handleActions: false`; this replac
   only that view changes to the Payment Element (the epic's plan B).
 - A subscription abandoned before payment stays `pending` on our side until Stripe
   expires it and the webhook marks it `inactive`.
+- The Stripe webhook endpoint must also send `payment_intent.succeeded`
+  (`stripe:create-webhook` registers it; the local `stripe listen --events` needs it too).

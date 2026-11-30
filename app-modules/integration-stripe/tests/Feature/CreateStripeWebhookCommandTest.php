@@ -25,6 +25,7 @@ it('registers the endpoint with exactly the events the handler translates', func
             'customer.subscription.deleted',
             'checkout.session.completed',
             'checkout.session.async_payment_succeeded',
+            'payment_intent.succeeded',
         ],
     ]]);
 });
@@ -37,7 +38,7 @@ it('refuses a url Stripe cannot deliver to', function (): void {
 
 it('prints the handled events for the Stripe CLI', function (): void {
     artisan('stripe:webhook:create', ['--list' => true])
-        ->expectsOutput('customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,checkout.session.completed,checkout.session.async_payment_succeeded')
+        ->expectsOutput('customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,checkout.session.completed,checkout.session.async_payment_succeeded,payment_intent.succeeded')
         ->assertSuccessful();
 
     expect($this->api->webhookEndpoints)->toBe([]);

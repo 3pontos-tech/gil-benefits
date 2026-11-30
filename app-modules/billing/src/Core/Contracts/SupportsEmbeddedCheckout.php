@@ -10,6 +10,7 @@ use TresPontosTech\Billing\Core\DTOs\EmbeddedPayment;
 use TresPontosTech\Billing\Core\DTOs\PaymentReceipt;
 use TresPontosTech\Billing\Core\DTOs\PixCharge;
 use TresPontosTech\Billing\Core\DTOs\PixPayer;
+use TresPontosTech\Billing\Core\Enums\EmbeddedPaymentStateEnum;
 use TresPontosTech\Company\Models\Company;
 
 /**
@@ -19,7 +20,18 @@ use TresPontosTech\Company\Models\Company;
  */
 interface SupportsEmbeddedCheckout
 {
+    /**
+     * `CheckoutData::$metadata` key with the e-mail the buyer chose for this purchase. The
+     * account e-mail stays the login; the receipt goes to this one.
+     */
+    public const string RECEIPT_EMAIL = 'receipt_email';
+
     public function publishableKey(): ?string;
+
+    /**
+     * Pix has a ceiling per payment; above it the page offers card only.
+     */
+    public function offersPix(int $amountCents): bool;
 
     /**
      * Opens the subscription unpaid and returns what the browser needs to pay it. Given the
@@ -28,7 +40,15 @@ interface SupportsEmbeddedCheckout
      */
     public function startSubscriptionPayment(Company|User $billable, CheckoutData $data, ?string $openPaymentReference = null): EmbeddedPayment;
 
+    /**
+     * Works for any payment this driver opened for the billable (subscription or one-off).
+     */
     public function generatePix(Company|User $billable, string $paymentReference, PixPayer $payer): PixCharge;
+
+    /**
+     * Lets a reloaded page show the real state instead of offering to pay again.
+     */
+    public function paymentState(Company|User $billable, string $paymentReference): EmbeddedPaymentStateEnum;
 
     /**
      * Read only after our row is active, so the payment is already confirmed by the webhook.

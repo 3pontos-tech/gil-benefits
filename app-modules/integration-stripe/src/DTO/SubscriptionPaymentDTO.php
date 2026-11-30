@@ -15,6 +15,8 @@ final readonly class SubscriptionPaymentDTO
         public CheckoutLineItemDTO $lineItem,
         public ?int $pixMandateCents,
         public ?string $couponId,
+        /** @var array<string, string> */
+        public array $metadata = [],
     ) {}
 
     /**
@@ -52,6 +54,10 @@ final readonly class SubscriptionPaymentDTO
 
         if ($this->couponId !== null) {
             $subscription['discounts'] = [['coupon' => $this->couponId]];
+        }
+
+        if ($this->metadata !== []) {
+            $subscription['metadata'] = $this->metadata;
         }
 
         return $subscription;

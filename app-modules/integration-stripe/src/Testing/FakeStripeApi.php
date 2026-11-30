@@ -11,6 +11,7 @@ use Stripe\Subscription;
 use Throwable;
 use TresPontosTech\IntegrationStripe\DTO\CheckoutSessionDTO;
 use TresPontosTech\IntegrationStripe\DTO\CouponDTO;
+use TresPontosTech\IntegrationStripe\DTO\CreditPaymentDTO;
 use TresPontosTech\IntegrationStripe\DTO\PixConfirmationDTO;
 use TresPontosTech\IntegrationStripe\DTO\SubscriptionPaymentDTO;
 use TresPontosTech\IntegrationStripe\StripeApi;
@@ -57,6 +58,12 @@ final class FakeStripeApi extends StripeApi
 
     /** @var list<array{payment_intent: string, confirmation: PixConfirmationDTO}> */
     public array $pixConfirmations = [];
+
+    /** @var array<string, array<string, mixed>> */
+    public array $paymentIntents = [];
+
+    /** @var list<CreditPaymentDTO> */
+    public array $createdPaymentIntents = [];
 
     /** Thrown once by the next read, to exercise retries. */
     public ?Throwable $nextReadFails = null;
@@ -129,7 +136,7 @@ final class FakeStripeApi extends StripeApi
 
         $this->subscriptions[$id] = [
             'status' => 'incomplete',
-            'metadata' => [],
+            'metadata' => $subscription->metadata,
             'cancel_at_period_end' => false,
             'items' => ['object' => 'list', 'data' => [['current_period_end' => now()->addMonth()->getTimestamp()]]],
             'default_payment_method' => ['object' => 'payment_method', 'type' => 'card', 'card' => ['brand' => 'visa', 'last4' => '4242']],
@@ -165,7 +172,43 @@ final class FakeStripeApi extends StripeApi
 
     public function invoicePaymentIntent(string $invoiceId): PaymentIntent
     {
-        return PaymentIntent::constructFrom(['id' => 'pi_' . substr($invoiceId, 3)]);
+        $id = 'pi_' . substr($invoiceId, 3);
+
+        return PaymentIntent::constructFrom(($this->paymentIntents[$id] ?? ['status' => 'requires_payment_method']) + ['id' => $id]);
+    }
+
+    /**
+     * @param  array<string, string>  $metadata
+     */
+    public function updateSubscriptionMetadata(string $subscriptionId, array $metadata): void
+    {
+        $this->subscriptions[$subscriptionId]['metadata'] = $metadata + ($this->subscriptions[$subscriptionId]['metadata'] ?? []);
+    }
+
+    public function createPaymentIntent(CreditPaymentDTO $payment): PaymentIntent
+    {
+        $this->createdPaymentIntents[] = $payment;
+        $id = 'pi_fake' . $this->next();
+
+        $this->paymentIntents[$id] = [
+            'object' => 'payment_intent',
+            'status' => 'requires_payment_method',
+            'amount' => $payment->amountCents,
+            'metadata' => $payment->toArray()['metadata'],
+            'client_secret' => $id . '_secret_fake',
+            'created' => now()->getTimestamp(),
+            'payment_method' => ['object' => 'payment_method', 'type' => 'card', 'card' => ['brand' => 'visa', 'last4' => '4242']],
+            'latest_charge' => ['object' => 'charge', 'id' => 'ch_' . $id, 'created' => now()->getTimestamp(), 'receipt_url' => 'https://receipt.stripe.test/' . $id],
+        ];
+
+        return $this->retrievePaymentIntent($id);
+    }
+
+    public function retrievePaymentIntent(string $id): PaymentIntent
+    {
+        $this->failIfAsked();
+
+        return PaymentIntent::constructFrom($this->paymentIntents[$id] + ['id' => $id]);
     }
 
     public function confirmPix(string $paymentIntentId, PixConfirmationDTO $confirmation): PaymentIntent
