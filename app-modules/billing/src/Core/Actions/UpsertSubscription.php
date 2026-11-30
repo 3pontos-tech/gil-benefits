@@ -7,6 +7,8 @@ namespace TresPontosTech\Billing\Core\Actions;
 use Illuminate\Support\Carbon;
 use TresPontosTech\Billing\Core\DTOs\CheckoutDiscount;
 use TresPontosTech\Billing\Core\DTOs\SubscriptionDTO;
+use TresPontosTech\Billing\Core\Events\Subscription\SubscriptionPaymentFailed;
+use TresPontosTech\Billing\Core\Events\Subscription\SubscriptionStarted;
 use TresPontosTech\Billing\Core\Models\Subscriptions\Subscription;
 
 final class UpsertSubscription
@@ -24,10 +26,20 @@ final class UpsertSubscription
      * The discount follows the same idea: it is written only when the DTO carries it. It
      * comes with the checkout; the webhook does not carry it and must not erase the amount
      * the buyer paid.
+     *
+     * `SubscriptionStarted` follows the same anchor: it is filled only once, the first time
+     * the row is active, so a renewal or the return from default does not announce a new
+     * purchase. It is fired here, and not in the anchor observer, because only a gateway
+     * write is a purchase; rows made by console commands and factories are not.
+     *
+     * `SubscriptionPaymentFailed` fires when a subscription that had started goes into default,
+     * once: the gateway keeps reporting the same default on every retry.
      */
     public function handle(SubscriptionDTO $dto): void
     {
         $subscription = $this->find($dto) ?? new Subscription;
+        $alreadyStarted = $subscription->quota_anchor_at !== null;
+        $wasInDefault = $subscription->stripe_status === Subscription::STATUS_DEFAULTER;
 
         $subscription->fill([
             'stripe_id' => $dto->subscriptionExternalId,
@@ -51,6 +63,14 @@ final class UpsertSubscription
         }
 
         $subscription->save();
+
+        if (! $alreadyStarted && $subscription->quota_anchor_at !== null) {
+            event(new SubscriptionStarted($subscription->getKey()));
+        }
+
+        if ($alreadyStarted && ! $wasInDefault && $subscription->stripe_status === Subscription::STATUS_DEFAULTER) {
+            event(new SubscriptionPaymentFailed($subscription->getKey()));
+        }
     }
 
     private function find(SubscriptionDTO $dto): ?Subscription

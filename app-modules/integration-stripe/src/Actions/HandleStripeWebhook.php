@@ -48,6 +48,7 @@ final readonly class HandleStripeWebhook
             StripeWebhookEventEnum::SubscriptionDeleted => $this->syncSubscription($dto->objectId, $dto->createdAt),
             StripeWebhookEventEnum::CheckoutCompleted,
             StripeWebhookEventEnum::CheckoutAsyncPaymentSucceeded => $this->checkoutCompleted($dto),
+            StripeWebhookEventEnum::PaymentIntentSucceeded => $this->paymentIntentSucceeded($dto),
             null => Log::info('Stripe webhook ignorado: evento sem tratamento.', ['type' => $dto->type]),
         };
     }
@@ -69,6 +70,31 @@ final readonly class HandleStripeWebhook
         if ($session->mode === 'payment') {
             $this->creditOrderPaid($session);
         }
+    }
+
+    /**
+     * Credits paid inside our page. Subscription invoices also send this event; they have no
+     * credit order and are left to the subscription events. The order is settled once,
+     * however many times the event arrives (`SettleCreditOrder` checks the status).
+     */
+    private function paymentIntentSucceeded(StripeWebhookDTO $dto): void
+    {
+        $order = CreditOrder::query()
+            ->where('provider', BillingProviderEnum::Stripe)
+            ->where('checkout_id', $dto->objectId)
+            ->first();
+
+        if (! $order instanceof CreditOrder) {
+            return;
+        }
+
+        if ($this->api->retrievePaymentIntent($dto->objectId)->status !== 'succeeded') {
+            Log::info('Stripe: compra de crédito ainda não paga.', ['payment_intent' => $dto->objectId]);
+
+            return;
+        }
+
+        event(new OrderCreditPurchased(creditOrderId: $order->getKey()));
     }
 
     private function creditOrderPaid(Session $session): void
@@ -138,7 +164,7 @@ final readonly class HandleStripeWebhook
                 'inactive',
                 $this->timestamp($stripeSubscription->ended_at ?? $occurredAt),
             )),
-            'incomplete' => new SubscriptionCreated($this->dto($row, $stripeSubscription, 'pending', null)),
+            'incomplete' => new SubscriptionCreated($this->dto($row, $stripeSubscription, Subscription::STATUS_PENDING, null)),
             default => null,
         };
 

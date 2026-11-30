@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 use TresPontosTech\Billing\Core\BillingManager;
+use TresPontosTech\Billing\Core\Contracts\SupportsEmbeddedCheckout;
 use TresPontosTech\Billing\Core\DTOs\CheckoutData;
 use TresPontosTech\Billing\Core\DTOs\CheckoutDiscount;
 use TresPontosTech\Billing\Core\Entities\PlanEntity;
@@ -21,9 +22,9 @@ use TresPontosTech\Billing\Core\Repositories\PlanRepository;
 use TresPontosTech\Company\Models\Company;
 use TresPontosTech\Discounts\Actions\ListAvailableDiscounts;
 use TresPontosTech\Discounts\Actions\RedeemDiscountCode;
+use TresPontosTech\Discounts\Actions\ReleaseDiscountRedemption;
 use TresPontosTech\Discounts\Actions\ReserveDiscountRedemption;
 use TresPontosTech\Discounts\DTOs\DiscountOffer;
-use TresPontosTech\Discounts\Enums\DiscountRedemptionStatusEnum;
 use TresPontosTech\Discounts\Models\DiscountRedemption;
 
 class UserSubscriptionPage extends Page
@@ -113,6 +114,12 @@ class UserSubscriptionPage extends Page
         $plan = resolve(PlanRepository::class)->get($planSlug);
         $this->selectedPlanSlug = $planSlug;
 
+        if (resolve(BillingManager::class)->getDriver($plan->provider) instanceof SupportsEmbeddedCheckout) {
+            $this->redirect(UserSubscribePage::getUrl(array_filter(['plan' => $plan->slug, 'offer' => $offerKey])));
+
+            return;
+        }
+
         // O servidor refaz a lista e nunca confia no valor ou no percentual vindos da tela: do cliente vem só a key.
         $offer = null;
         $redemption = null;
@@ -173,7 +180,9 @@ class UserSubscriptionPage extends Page
         try {
             $url = $driver->createCheckout(billable: $user, data: $data);
         } catch (Throwable $throwable) {
-            $redemption?->update(['status' => DiscountRedemptionStatusEnum::Released, 'reserved_until' => null]);
+            if ($redemption instanceof DiscountRedemption) {
+                resolve(ReleaseDiscountRedemption::class)->handle($redemption);
+            }
 
             throw $throwable;
         }

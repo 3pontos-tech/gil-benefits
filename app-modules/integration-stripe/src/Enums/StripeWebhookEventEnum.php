@@ -16,6 +16,7 @@ enum StripeWebhookEventEnum: string
     case SubscriptionDeleted = 'customer.subscription.deleted';
     case CheckoutCompleted = 'checkout.session.completed';
     case CheckoutAsyncPaymentSucceeded = 'checkout.session.async_payment_succeeded';
+    case PaymentIntentSucceeded = 'payment_intent.succeeded';
 
     /**
      * @return list<string>
