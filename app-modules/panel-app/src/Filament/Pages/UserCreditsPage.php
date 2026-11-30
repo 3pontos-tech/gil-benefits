@@ -97,7 +97,12 @@ class UserCreditsPage extends Page implements HasTable
                 PurchaseCreditsAction::make()
                     ->label(__('panel-app::resources.credits.history.purchase'))
                     ->icon(Heroicon::OutlinedShoppingCart)
-                    ->forBillable(auth()->user(), static::getUrl(), static::getUrl()),
+                    ->forBillable(
+                        auth()->user(),
+                        static::getUrl(),
+                        static::getUrl(),
+                        embeddedCheckoutUrl: fn (int $quantity): string => UserCreditCheckoutPage::getUrl(['quantity' => $quantity]),
+                    ),
             ])
             ->stackedOnMobile();
     }
