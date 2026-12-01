@@ -12,15 +12,17 @@ beforeEach(function (): void {
 it('marks every WhatsApp contact button with the capture trigger', function (string $route, int $expected): void {
     $html = $this->get(route($route))->assertOk()->getContent();
 
-    $links = preg_match_all(
-        '#<a\b[^>]*href="https://wa\.me/5511999999999\?text=Flamma"[^>]*>#s',
-        $html,
-        $matches,
-    );
+    preg_match_all('#<a\b[^>]*href="https://wa\.me/5511999999999\?text=Flamma"[^>]*>#s', $html, $matches);
 
-    expect($links)->toBe($expected);
+    // O link de dentro do modal é o destino final: ele não pode abrir o próprio modal.
+    $buttons = array_values(array_filter(
+        $matches[0],
+        fn (string $tag): bool => !str_contains($tag, 'data-lead-capture-destination'),
+    ));
 
-    foreach ($matches[0] as $tag) {
+    expect($buttons)->toHaveCount($expected);
+
+    foreach ($buttons as $tag) {
         expect($tag)->toContain('data-lead-capture');
     }
 })->with([
@@ -56,4 +58,10 @@ it('does not intercept links that are not WhatsApp contact buttons', function ()
     foreach ($intercepted[0] as $tag) {
         expect($tag)->toContain('https://wa.me/5511999999999');
     }
+
+    // O botão de dentro do modal segue o link: se fosse interceptado, o modal abriria a si mesmo.
+    preg_match('#<a\b[^>]*data-lead-capture-destination[^>]*>#s', $html, $destination);
+
+    expect($destination)->not->toBeEmpty()
+        ->and($destination[0])->not->toMatch('#data-lead-capture(?![-\w])#');
 });

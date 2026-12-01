@@ -74,6 +74,7 @@
                 size="xl"
                 :href="config('services.whatsapp.url')"
                 x-bind:href="destination"
+                data-lead-capture-destination
                 target="_blank"
                 rel="noopener noreferrer"
             >
