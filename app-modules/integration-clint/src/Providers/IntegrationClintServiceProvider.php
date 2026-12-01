@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace TresPontosTech\IntegrationClint\Providers;
 
+use App\Support\Leads\LeadCrm;
 use Illuminate\Support\ServiceProvider;
 use TresPontosTech\IntegrationClint\ClintClient;
+use TresPontosTech\IntegrationClint\ClintLeadCrm;
 
 class IntegrationClintServiceProvider extends ServiceProvider
 {
@@ -14,6 +16,7 @@ class IntegrationClintServiceProvider extends ServiceProvider
         $this->mergeConfigFrom(__DIR__ . '/../../config/clint.php', 'clint');
 
         $this->app->singleton(ClintClient::class);
+        $this->app->bind(LeadCrm::class, ClintLeadCrm::class);
     }
 
     public function boot(): void {}

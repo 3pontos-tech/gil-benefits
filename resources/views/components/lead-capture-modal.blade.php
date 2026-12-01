@@ -14,9 +14,12 @@
 @verbatim
 <script>
     document.addEventListener('alpine:init', () => {
-        Alpine.data('leadCapture', ({ steps, fallbackUrl, attribution }) => ({
+        Alpine.data('leadCapture', ({ steps, fallbackUrl, attribution, endpoint }) => ({
             steps,
             attribution,
+            endpoint,
+            submissionId: '',
+            hp: '',
             isOpen: false,
             index: 0,
             answers: {},
@@ -50,6 +53,15 @@
                 this.value = '';
                 this.error = '';
                 this.done = false;
+                this.hp = '';
+                // Um id por preenchimento: o reenvio por instabilidade de rede não vira dois contatos.
+                this.submissionId = window.crypto?.randomUUID
+                    ? window.crypto.randomUUID()
+                    : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+                        const r = Math.floor(Math.random() * 16);
+
+                        return (c === 'x' ? r : (r & 3) | 8).toString(16);
+                    });
                 this.isOpen = true;
             },
             close() {
@@ -106,15 +118,48 @@
                     answers[step.key] = this.answers[step.key];
                 });
 
-                window.dispatchEvent(new CustomEvent('lead-capture:completed', {
-                    detail: {
-                        answers,
-                        phone,
-                        attribution: this.attribution,
-                        destination: this.destination,
-                        origin: this.origin,
+                const detail = {
+                    answers,
+                    phone,
+                    attribution: this.attribution,
+                    destination: this.destination,
+                    origin: this.origin,
+                };
+
+                this.submitLead(detail);
+                window.dispatchEvent(new CustomEvent('lead-capture:completed', { detail }));
+            },
+
+            // Fire-and-forget: a tela de conclusão e o link do WhatsApp nunca esperam esta chamada,
+            // e a falha dela nunca aparece para a pessoa. O servidor responde 202 e enfileira.
+            submitLead(detail) {
+                const payload = {
+                    submission_id: this.submissionId,
+                    name: detail.answers.name,
+                    email: detail.answers.email,
+                    phone: detail.answers.phone,
+                    answers: detail.answers,
+                    origin_page: detail.origin.page,
+                    origin_label: detail.origin.label,
+                    website: this.hp,
+                };
+                const token = document.querySelector('meta[name="csrf-token"]')?.content ?? '';
+                const send = () => fetch(this.endpoint, {
+                    method: 'POST',
+                    keepalive: true,
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                        'X-CSRF-TOKEN': token,
                     },
-                }));
+                    body: JSON.stringify(payload),
+                });
+
+                try {
+                    send().catch(() => setTimeout(() => send().catch(() => {}), 2000));
+                } catch (error) {
+                    // Sem fetch ou bloqueado: o redirecionamento segue valendo.
+                }
             },
 
             validate(step, value) {
@@ -184,6 +229,7 @@
         steps: @js(\App\Support\Leads\LeadQuiz::steps()),
         fallbackUrl: @js(config('services.whatsapp.url')),
         attribution: @js(\App\Support\Leads\LeadAttribution::current(request())),
+        endpoint: @js(route('leads.store', absolute: false)),
     })"
     x-on:lead-capture:open.window="open($event.detail)"
     x-on:keydown.escape.window="isOpen && close()"
@@ -225,6 +271,17 @@
                 <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
             </svg>
         </button>
+
+        {{-- Campo-armadilha: invisível e fora da ordem de tabulação, só robô o preenche. --}}
+        <input
+            type="text"
+            name="website"
+            x-model="hp"
+            tabindex="-1"
+            autocomplete="off"
+            aria-hidden="true"
+            class="pointer-events-none absolute -left-[9999px] size-px opacity-0"
+        >
 
         <div class="mb-6 flex gap-1" aria-hidden="true">
             <template x-for="(item, position) in path" x-bind:key="item.key">
