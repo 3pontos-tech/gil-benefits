@@ -90,3 +90,46 @@ it('refuses an unknown audience', function (): void {
 
     expect(Plan::query()->count())->toBe(0);
 });
+
+it('writes the subtitle and one benefit per line into the plan description', function (): void {
+    artisan('stripe:plan:create', [
+        'slug' => 'para-voce',
+        'name' => 'Para você',
+        'amount' => 20_400,
+        '--description' => 'Cuidado financeiro no seu ritmo, com suporte de um especialista',
+        '--benefit' => ['Atendimento individual com planejador financeiro', 'Relatórios personalizados'],
+    ])->assertSuccessful();
+
+    expect(Plan::query()->sole()->description)
+        ->toBe("Cuidado financeiro no seu ritmo, com suporte de um especialista\nAtendimento individual com planejador financeiro\nRelatórios personalizados");
+});
+
+it('keeps the description edited in the admin when it runs again without the text options', function (): void {
+    artisan('stripe:plan:create', ['slug' => 'para-voce', 'name' => 'Para você', 'amount' => 20_400]);
+    Plan::query()->sole()->update(['description' => "Subtítulo do admin\nBenefício do admin"]);
+
+    artisan('stripe:plan:create', ['slug' => 'para-voce', 'name' => 'Para você', 'amount' => 21_000])->assertSuccessful();
+
+    expect(Plan::query()->sole()->description)->toBe("Subtítulo do admin\nBenefício do admin");
+});
+
+it('does not bring back the description of a soft-deleted plan', function (): void {
+    $legacy = Plan::factory()->stripe()->create(['slug' => 'gold', 'description' => 'N/A']);
+    $legacy->delete();
+
+    artisan('stripe:plan:create', ['slug' => 'gold', 'name' => 'Flamma Gold', 'amount' => 17_990])->assertSuccessful();
+
+    expect(Plan::query()->sole()->description)->toBe('Flamma Gold');
+});
+
+it('refuses benefits without the subtitle, so the first benefit does not become the subtitle', function (): void {
+    artisan('stripe:plan:create', [
+        'slug' => 'para-voce',
+        'name' => 'Para você',
+        'amount' => 20_400,
+        '--benefit' => ['Relatórios personalizados'],
+    ])->assertFailed();
+
+    expect(Plan::query()->count())->toBe(0)
+        ->and($this->api->products)->toBe([]);
+});

@@ -11,6 +11,7 @@ use Filament\Actions\RestoreAction;
 use Filament\Actions\RestoreBulkAction;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Resource;
@@ -79,9 +80,12 @@ class PlanResource extends Resource
                     ->disabled()
                     ->required()
                     ->unique(Plan::class, 'slug', fn ($record) => $record),
-                TextInput::make('description')
-                    ->disabled()
-                    ->required(),
+                Textarea::make('description')
+                    ->label(__('panel-admin::resources.plans.form.description'))
+                    ->helperText(__('panel-admin::resources.plans.form.description_helper'))
+                    ->rows(6)
+                    ->required()
+                    ->columnSpanFull(),
 
                 Select::make('type')
                     ->enum(BillableTypeEnum::class)

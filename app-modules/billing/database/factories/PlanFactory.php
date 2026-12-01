@@ -53,6 +53,11 @@ class PlanFactory extends Factory
         });
     }
 
+    public function inactive(): self
+    {
+        return $this->state(['active' => false]);
+    }
+
     public function stripe(): self
     {
         return $this->state([

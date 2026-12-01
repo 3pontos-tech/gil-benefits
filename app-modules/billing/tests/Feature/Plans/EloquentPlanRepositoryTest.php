@@ -74,3 +74,39 @@ it('getActiveTenantPlan() returns only stripe plan', function (): void {
     expect($plan)->toBeInstanceOf(PlanEntity::class);
     expect($plan->productId)->toBe($stripePlan->provider_product_id);
 });
+
+it('reads the subtitle from the first description line and a benefit from each line after it', function (): void {
+    $plan = Plan::factory()->active()->stripe()->create([
+        'slug' => 'para-voce',
+        'description' => "Cuidado financeiro no seu ritmo, com suporte de um especialista\nAtendimento individual com planejador financeiro\n\n  Relatórios personalizados  \nConteúdos e Trilhas\nAcesso ao Canal de Produtos",
+    ]);
+    Price::factory()->for($plan, 'plan')->create();
+
+    $entity = (new EloquentPlanRepository)->get('para-voce');
+
+    expect($entity->summary())->toBe('Cuidado financeiro no seu ritmo, com suporte de um especialista')
+        ->and($entity->benefits())->toBe([
+            'Atendimento individual com planejador financeiro',
+            'Relatórios personalizados',
+            'Conteúdos e Trilhas',
+            'Acesso ao Canal de Produtos',
+        ]);
+});
+
+it('leaves out of the sale a plan whose prices were all switched off', function (): void {
+    $plan = Plan::factory()->active()->stripe()->create(['type' => BillableTypeEnum::User]);
+    Price::factory()->for($plan, 'plan')->standalone()->inactive()->create();
+
+    expect((new EloquentPlanRepository)->getCheckoutPlansFor('user'))->toBeEmpty();
+});
+
+it('sells to people only the plans with a full price', function (): void {
+    $fullPrice = Plan::factory()->active()->stripe()->create(['type' => BillableTypeEnum::User, 'slug' => 'para-voce']);
+    Price::factory()->for($fullPrice, 'plan')->standalone()->create();
+    Price::factory()->for($fullPrice, 'plan')->create();
+
+    $subsidizedOnly = Plan::factory()->active()->stripe()->create(['type' => BillableTypeEnum::User, 'slug' => 'somente-subsidiado']);
+    Price::factory()->for($subsidizedOnly, 'plan')->create();
+
+    expect((new EloquentPlanRepository)->getPlansOnSaleToPeople()->pluck('slug')->all())->toBe(['para-voce']);
+});

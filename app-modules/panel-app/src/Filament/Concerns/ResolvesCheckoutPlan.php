@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace TresPontosTech\PanelApp\Filament\Concerns;
 
 use App\Models\Users\User;
+use Filament\Notifications\Notification;
+use Illuminate\Support\Collection;
 use TresPontosTech\Billing\Core\Actions\ResolveBenefitAccess;
 use TresPontosTech\Billing\Core\BillingManager;
 use TresPontosTech\Billing\Core\Contracts\BillingContract;
@@ -16,6 +18,7 @@ use TresPontosTech\Billing\Core\Repositories\PlanRepository;
 use TresPontosTech\Company\Models\Company;
 use TresPontosTech\Discounts\Actions\ListAvailableDiscounts;
 use TresPontosTech\Discounts\DTOs\DiscountOffer;
+use TresPontosTech\PanelApp\Filament\Pages\UserSubscriptionPage;
 
 /**
  * The plan, price and coupon of the purchase journey, read again on every request from the
@@ -26,21 +29,34 @@ use TresPontosTech\Discounts\DTOs\DiscountOffer;
  */
 trait ResolvesCheckoutPlan
 {
+    /**
+     * Without a plan in the URL the journey takes the plan on sale; a plan that left the sale
+     * is never swapped for another, so the buyer does not pay for something they did not pick.
+     */
     protected function checkoutPlan(): PlanEntity
     {
-        $audience = $this->audience();
+        $plans = $this->plansOnSale();
 
-        $plans = resolve(PlanRepository::class)
-            ->getCheckoutPlansFor('user')
-            ->filter(fn (PlanEntity $plan): bool => $plan->prices->contains(
-                fn (PriceEntity $price): bool => $price->audience === $audience
-            ));
-
-        $plan = $plans->firstWhere('slug', $this->plan) ?? $plans->first();
+        $plan = blank($this->plan) ? $plans->first() : $plans->firstWhere('slug', $this->plan);
 
         abort_unless($plan instanceof PlanEntity, 404);
 
         return $plan;
+    }
+
+    /**
+     * An old link must not start a purchase nor swap the plan for another (ADR billing/2026-12-01, D4).
+     */
+    protected function leavesWhenPlanIsNotOnSale(): bool
+    {
+        if (blank($this->plan) || $this->plansOnSale()->contains('slug', $this->plan)) {
+            return false;
+        }
+
+        Notification::make()->danger()->title(__('views.subscriptions.plan_not_on_sale'))->send();
+        $this->redirect(UserSubscriptionPage::getUrl());
+
+        return true;
     }
 
     /**
@@ -99,11 +115,14 @@ trait ResolvesCheckoutPlan
 
     protected function audience(): PriceAudienceEnum
     {
-        /** @var Company|null $tenant */
-        $tenant = filament()->getTenant();
+        return PriceAudienceEnum::soldToPeople();
+    }
 
-        return $tenant?->subsidizesEmployees() ?? true
-            ? PriceAudienceEnum::Subsidized
-            : PriceAudienceEnum::Standalone;
+    /**
+     * @return Collection<int, PlanEntity>
+     */
+    private function plansOnSale(): Collection
+    {
+        return resolve(PlanRepository::class)->getPlansOnSaleToPeople();
     }
 }

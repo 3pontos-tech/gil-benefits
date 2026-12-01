@@ -7,6 +7,7 @@ use InvalidArgumentException;
 use TresPontosTech\Billing\Core\Enums\BillingProviderEnum;
 use TresPontosTech\Billing\Core\Models\Plan;
 use TresPontosTech\Billing\Core\Models\Price;
+use TresPontosTech\Billing\Core\Support\PlanDescription;
 
 final readonly class PlanEntity
 {
@@ -24,6 +25,7 @@ final readonly class PlanEntity
         public bool $collectTaxIds,
         public bool $isMeteredPrice,
         public BillingProviderEnum $provider,
+        public string $description = '',
     ) {
         throw_if($this->slug === '', InvalidArgumentException::class, message: 'Type cannot be empty.');
 
@@ -58,8 +60,22 @@ final readonly class PlanEntity
             allowPromotionCodes: $plan->allow_promotion_codes,
             collectTaxIds: $plan->collect_tax_ids,
             isMeteredPrice: $plan->type->isMetered(),
-            provider: $plan->provider
+            provider: $plan->provider,
+            description: (string) $plan->description,
         );
+    }
+
+    public function summary(): string
+    {
+        return PlanDescription::fromText($this->description)->summary;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function benefits(): array
+    {
+        return PlanDescription::fromText($this->description)->benefits;
     }
 
     public static function default(): self
