@@ -17,7 +17,7 @@ it('marks every WhatsApp contact button with the capture trigger', function (str
     // O link de dentro do modal é o destino final: ele não pode abrir o próprio modal.
     $buttons = array_values(array_filter(
         $matches[0],
-        fn (string $tag): bool => !str_contains($tag, 'data-lead-capture-destination'),
+        fn (string $tag): bool => ! str_contains($tag, 'data-lead-capture-destination'),
     ));
 
     expect($buttons)->toHaveCount($expected);

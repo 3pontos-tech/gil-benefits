@@ -18,12 +18,12 @@ beforeEach(function (): void {
 });
 
 it('is configured only with token, origin and stage', function (): void {
-    expect(app(ClintClient::class)->isConfigured())->toBeTrue();
+    expect(resolve(ClintClient::class)->isConfigured())->toBeTrue();
 
     foreach (['api_token', 'origin_id', 'stage_id'] as $key) {
         config(['clint.' . $key => null]);
 
-        expect(app(ClintClient::class)->isConfigured())->toBeFalse();
+        expect(resolve(ClintClient::class)->isConfigured())->toBeFalse();
 
         config(['clint.' . $key => 'x']);
     }
@@ -32,18 +32,18 @@ it('is configured only with token, origin and stage', function (): void {
 it('sends the api-token header to the configured base url', function (): void {
     Http::fake(['clint.test/*' => Http::response(['status' => 200])]);
 
-    app(ClintClient::class)->request()->get('/v1/origins');
+    resolve(ClintClient::class)->request()->get('/v1/origins');
 
     Http::assertSent(fn ($request): bool => $request->url() === 'https://clint.test/v1/origins'
         && $request->header('api-token') === ['token-de-teste']);
 });
 
 it('treats the owner as optional', function (): void {
-    expect(app(ClintClient::class)->userId())->toBeNull();
+    expect(resolve(ClintClient::class)->userId())->toBeNull();
 
     config(['clint.user_id' => 'user-1']);
 
-    expect(app(ClintClient::class)->userId())->toBe('user-1');
+    expect(resolve(ClintClient::class)->userId())->toBe('user-1');
 });
 
 it('never exposes the token in the rendered public site', function (): void {
