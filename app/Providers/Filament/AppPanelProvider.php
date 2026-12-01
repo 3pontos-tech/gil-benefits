@@ -31,6 +31,7 @@ use Illuminate\Support\Facades\Blade;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 use TresPontosTech\Company\Models\Company;
 use TresPontosTech\PanelApp\Filament\Pages\EditUserProfile;
+use TresPontosTech\PanelApp\Filament\Pages\UserDashboard;
 use TresPontosTech\PanelApp\Filament\Pages\UserRegistration;
 use TresPontosTech\PanelApp\Filament\UserBillingProvider;
 use TresPontosTech\PanelApp\Http\Middleware\RedirectIfAnamneseNotCompleted;
@@ -83,6 +84,11 @@ class AppPanelProvider extends PanelProvider
             ->renderHook(
                 PanelsRenderHook::BODY_END,
                 fn (): string => Blade::render('<x-support-whatsapp :area="$area" />', ['area' => SupportAreaEnum::EmployeePanel]),
+            )
+            ->renderHook(
+                PanelsRenderHook::PAGE_END,
+                fn (): string => Blade::render('<livewire:panel-app.profile-update-prompt />'),
+                scopes: UserDashboard::class,
             )
             // Alternador claro/escuro na topbar, entre o sino e o avatar.
             ->renderHook(

@@ -2,6 +2,7 @@
 
 namespace TresPontosTech\Billing\Core\Models;
 
+use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -32,14 +33,13 @@ use TresPontosTech\Billing\Database\Factories\PlanFactory;
  * @property Carbon|null $deleted_at
  */
 #[UseFactory(PlanFactory::class)]
+#[Table(name: 'billing_plans')]
 class Plan extends Model
 {
     /** @use HasFactory<PlanFactory> */
     use HasFactory;
 
     use SoftDeletes;
-
-    protected $table = 'billing_plans';
 
     protected $fillable = [
         'name',

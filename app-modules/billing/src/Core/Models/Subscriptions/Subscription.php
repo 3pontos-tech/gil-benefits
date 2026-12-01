@@ -1,23 +1,29 @@
 <?php
 
+declare(strict_types=1);
+
 namespace TresPontosTech\Billing\Core\Models\Subscriptions;
 
-use App\Models\Users\User;
+use Illuminate\Database\Eloquent\Attributes\CollectedBy;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
-use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Attributes\Table;
+use Illuminate\Database\Eloquent\Attributes\UseEloquentBuilder;
+use Illuminate\Database\Eloquent\Attributes\UseFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Carbon;
-use Laravel\Cashier\Subscription as BaseSubscriptionModel;
+use TresPontosTech\Billing\Core\Models\Builders\SubscriptionBuilder;
+use TresPontosTech\Billing\Core\Models\Collections\SubscriptionCollection;
 use TresPontosTech\Billing\Core\Models\Plan;
 use TresPontosTech\Billing\Core\Models\Price;
 use TresPontosTech\Billing\Core\Observers\SubscriptionQuotaAnchorObserver;
 use TresPontosTech\Billing\Database\Factories\SubscriptionFactory;
-use TresPontosTech\Company\Models\Company;
 
 /**
+ * @property int $id
  * @property string $subscriptionable_type
  * @property string $subscriptionable_id
  * @property string $type
@@ -34,55 +40,90 @@ use TresPontosTech\Company\Models\Company;
  * @property Carbon|null $updated_at
  */
 #[ObservedBy(SubscriptionQuotaAnchorObserver::class)]
-class Subscription extends BaseSubscriptionModel
+#[UseFactory(SubscriptionFactory::class)]
+#[UseEloquentBuilder(SubscriptionBuilder::class)]
+#[CollectedBy(SubscriptionCollection::class)]
+#[Table(name: 'billing_subscriptions')]
+class Subscription extends Model
 {
+    /** @use HasFactory<SubscriptionFactory> */
+    use HasFactory;
+
     /**
-     * Status em que a assinatura passa a valer, nos três provedores: é o que Barte e
-     * Virtu mandam no webhook de ativação e o que o Stripe usa fora de trial e
-     * inadimplência. Mais estrito que {@see self::STATUSES_WITHOUT_ACCESS}, e de
-     * propósito — decidir a âncora do ciclo de cota exige o instante em que a
-     * assinatura começou a valer, não a lista do que não bloqueia acesso.
+     * The status in which a subscription is paid and current. Stricter than
+     * {@see self::STATUSES_WITHOUT_ACCESS} on purpose: the quota cycle anchor needs the moment
+     * the subscription started to count, not the list of what does not block access.
      */
     public const string STATUS_ACTIVE = 'active';
 
-    public const array STATUSES_WITHOUT_ACCESS = ['pending', 'inactive', 'defaulter'];
+    /**
+     * Delinquent but still retried by the gateway. Keeps access until the gateway gives up
+     * and cancels; see ADR `2026-11-27-delinquency-keeps-access-until-cancellation`.
+     */
+    public const string STATUS_DEFAULTER = 'defaulter';
+
+    /** Opened by a checkout and not paid yet; only the webhook moves it on. */
+    public const string STATUS_PENDING = 'pending';
+
+    public const array STATUSES_WITHOUT_ACCESS = [self::STATUS_PENDING, 'inactive'];
 
     /**
-     * Status em que a assinatura nunca chegou a valer, nos três provedores.
-     *
-     * Diferente de {@see self::STATUSES_WITHOUT_ACCESS}, que responde "tem acesso agora":
-     * `defaulter`, `inactive` e `canceled` não dão acesso, mas já deram um dia — para elas o
-     * `created_at` é uma âncora de ciclo legítima. Para as daqui, não é: a linha existe desde
-     * o checkout e o `created_at` é anterior a qualquer pagamento.
+     * Statuses of a subscription that never started to count. Unlike
+     * {@see self::STATUSES_WITHOUT_ACCESS}, which answers "has access now": `inactive` and
+     * `canceled` may have counted once, so their `created_at` is a fair cycle anchor. These
+     * rows exist since checkout, before any payment, so theirs is not. `incomplete` and
+     * `incomplete_expired` are raw gateway statuses that older rows still hold.
      */
-    public const array STATUSES_NEVER_ACTIVATED = ['pending', 'incomplete', 'incomplete_expired'];
+    public const array STATUSES_NEVER_ACTIVATED = [self::STATUS_PENDING, 'incomplete', 'incomplete_expired'];
 
-    protected $table = 'billing_subscriptions';
+    protected $fillable = [
+        'subscriptionable_type',
+        'subscriptionable_id',
+        'type',
+        'stripe_id',
+        'stripe_status',
+        'stripe_price',
+        'quantity',
+        'discount_percent',
+        'discount_amount_cents',
+        'trial_ends_at',
+        'ends_at',
+        'quota_anchor_at',
+    ];
 
     public function active(): bool
     {
-        return ! $this->deniesAccessByStatus() && parent::active();
-    }
-
-    public function valid(): bool
-    {
-        return ! $this->deniesAccessByStatus() && parent::valid();
+        return in_array($this->stripe_status, [self::STATUS_ACTIVE, self::STATUS_DEFAULTER], true)
+            && ! $this->ended();
     }
 
     /**
-     * @param  Builder<$this>  $query
-     * @return Builder<$this>
+     * Any other status grants access only while a date says so: a trial still running,
+     * or a paid period still running after a cancellation or a failed renewal. A
+     * `canceled` row without an end date or a `trialing` row past its trial is refused.
      */
-    protected function scopeGrantingAccess(Builder $query): Builder
+    public function valid(): bool
     {
-        return $query->whereNotIn('stripe_status', self::STATUSES_WITHOUT_ACCESS);
+        if ($this->deniesAccessByStatus()) {
+            return false;
+        }
+
+        return $this->active() || $this->onTrial() || $this->onGracePeriod();
     }
 
-    public static function grantsAccess(Company|User $billable, string $type): bool
+    public function onTrial(): bool
     {
-        return $billable->subscriptions
-            ->where('type', $type)
-            ->contains(fn (self $subscription): bool => $subscription->valid());
+        return $this->trial_ends_at?->isFuture() ?? false;
+    }
+
+    public function onGracePeriod(): bool
+    {
+        return $this->ends_at?->isFuture() ?? false;
+    }
+
+    public function ended(): bool
+    {
+        return $this->ends_at !== null && ! $this->onGracePeriod();
     }
 
     private function deniesAccessByStatus(): bool
@@ -91,29 +132,14 @@ class Subscription extends BaseSubscriptionModel
     }
 
     /**
-     * Declarado como método, e não pelo atributo `#[UseFactory]`, porque o Cashier
-     * sobrescreve `newFactory()` no model pai para devolver a factory dele.
-     *
-     * O `#[UseFactory]` só é lido dentro da implementação padrão de `newFactory()`, que
-     * nunca chega a rodar aqui — então o atributo era ignorado em silêncio e
-     * `Subscription::factory()` construía o model do Cashier, com tabela `subscriptions`
-     * e chave de dono `company_id`.
-     *
-     * @return SubscriptionFactory
-     */
-    protected static function newFactory()
-    {
-        return SubscriptionFactory::new();
-    }
-
-    /**
-     * Mesclado com o `$casts` do Cashier, que já cobre `ends_at` e `trial_ends_at`.
-     *
      * @return array<string, string>
      */
     protected function casts(): array
     {
         return [
+            'quantity' => 'integer',
+            'trial_ends_at' => 'datetime',
+            'ends_at' => 'datetime',
             'quota_anchor_at' => 'datetime',
             'discount_percent' => 'integer',
             'discount_amount_cents' => 'integer',

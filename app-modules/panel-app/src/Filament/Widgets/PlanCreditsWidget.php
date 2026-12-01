@@ -23,6 +23,7 @@ use TresPontosTech\Appointments\Support\BookingBlockReasons;
 use TresPontosTech\Billing\Core\Actions\ResolveQuotaAllowance;
 use TresPontosTech\Billing\Core\Enums\CompanyPlanKindEnum;
 use TresPontosTech\Billing\Core\Models\Subscriptions\Subscription;
+use TresPontosTech\Billing\Core\Support\PlanDescription;
 use TresPontosTech\Billing\Core\Support\QuotaCycle;
 use TresPontosTech\Credits\Enums\UserCreditStatusEnum;
 use TresPontosTech\Credits\Models\UserCredit;
@@ -169,7 +170,7 @@ class PlanCreditsWidget extends Widget implements HasActions, HasSchemas
 
         if ($contractualPlan !== null && $contractualPlan->plan !== null) {
             if ($contractualPlan->kind === CompanyPlanKindEnum::CreditsOnly) {
-                return new PlanSummary(
+                return $this->planSummary(
                     name: $contractualPlan->plan->name,
                     status: PlanStatus::Active,
                     description: $contractualPlan->plan->description,
@@ -182,7 +183,7 @@ class PlanCreditsWidget extends Widget implements HasActions, HasSchemas
 
             $limit = (int) $contractualPlan->monthly_appointments_per_employee;
 
-            return new PlanSummary(
+            return $this->planSummary(
                 name: $contractualPlan->plan->name,
                 status: PlanStatus::Active,
                 description: $contractualPlan->plan->description,
@@ -220,12 +221,31 @@ class PlanCreditsWidget extends Widget implements HasActions, HasSchemas
             $features[] = __('panel-app::widgets.plan_details.materials');
         }
 
-        return new PlanSummary(
+        return $this->planSummary(
             name: $plan->name,
             status: $status,
             description: $plan->description,
             monthlyLimit: $limit,
             features: $features,
+        );
+    }
+
+    /**
+     * The description carries the subtitle and, on the lines after it, the plan benefits
+     * (ADR billing/2026-12-01, D3), so they join the features instead of one run-on paragraph.
+     *
+     * @param  list<string>  $features
+     */
+    private function planSummary(string $name, PlanStatus $status, ?string $description, int $monthlyLimit, array $features): PlanSummary
+    {
+        $planDescription = PlanDescription::fromText($description);
+
+        return new PlanSummary(
+            name: $name,
+            status: $status,
+            description: $planDescription->summary,
+            monthlyLimit: $monthlyLimit,
+            features: [...$features, ...$planDescription->benefits],
         );
     }
 }

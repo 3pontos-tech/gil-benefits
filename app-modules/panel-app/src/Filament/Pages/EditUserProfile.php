@@ -27,11 +27,13 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
+use Livewire\Attributes\Locked;
 use TresPontosTech\Company\Models\Company;
 use TresPontosTech\PanelApp\Actions\BuildAccountSummaryAction;
 use TresPontosTech\PanelApp\Filament\Resources\SupportTickets\SupportTicketResource;
 use TresPontosTech\User\Actions\SaveAnamneseAction;
 use TresPontosTech\User\Enums\LifeMoment;
+use Ysfkaya\FilamentPhoneInput\Forms\PhoneInput;
 
 class EditUserProfile extends BaseEditUserProfile
 {
@@ -47,6 +49,27 @@ class EditUserProfile extends BaseEditUserProfile
         'plans_monthly_expenses',
         'tried_financial_strategies',
     ];
+
+    public const string FOCUS_QUERY = 'focus';
+
+    public const string FOCUS_PHONE = 'phone';
+
+    private const string FOCUS_WHEN_WRAPPED_SCRIPT = <<<'JS'
+        (function focusWhenWrapped(attempt = 0) {
+            if ($el.closest('.iti')) { $el.focus(); return; }
+            if (attempt < 120) { requestAnimationFrame(() => focusWhenWrapped(attempt + 1)); }
+        })()
+        JS;
+
+    #[Locked]
+    public bool $focusPhone = false;
+
+    public function mount(): void
+    {
+        parent::mount();
+
+        $this->focusPhone = request()->query(self::FOCUS_QUERY) === self::FOCUS_PHONE;
+    }
 
     public function getHeading(): string|Htmlable
     {
@@ -199,6 +222,28 @@ class EditUserProfile extends BaseEditUserProfile
                 ->avatar()
                 ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
                 ->alignCenter()
+            : $component;
+    }
+
+    protected function getPhoneFormComponent(): Component
+    {
+        $component = parent::getPhoneFormComponent();
+
+        return $component instanceof PhoneInput
+            ? $component
+                ->autofocus(fn (): bool => $this->focusPhone)
+                ->extraInputAttributes(fn (): array => $this->focusPhone
+                    ? ['x-init' => self::FOCUS_WHEN_WRAPPED_SCRIPT]
+                    : [])
+            : $component;
+    }
+
+    protected function getNameFormComponent(): Component
+    {
+        $component = parent::getNameFormComponent();
+
+        return $component instanceof TextInput
+            ? $component->autofocus(fn (): bool => ! $this->focusPhone)
             : $component;
     }
 

@@ -72,4 +72,14 @@ return [
     'notifications' => [
         'saved' => 'Profile updated successfully!',
     ],
+
+    'update_prompt' => [
+        'title' => 'Your profile needs an',
+        'title_highlight' => 'update.',
+        'description' => 'With your details up to date, the guidance follows your moment and session reminders reach you right on time.',
+        'privacy' => 'Your data stays between you and Flamma. Your company has no access.',
+        'later' => 'Not now',
+        'update' => 'Update now',
+        'close' => 'Close',
+    ],
 ];

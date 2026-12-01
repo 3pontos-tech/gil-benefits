@@ -7,11 +7,9 @@ namespace TresPontosTech\PanelAdmin\DTOs\Financial;
 use Illuminate\Support\Collection;
 
 /**
- * Um alerta de cobrança (STORY-237).
- *
- * O terceiro alerta da story — "duas cobranças recusadas consecutivas" — virou
- * alerta de inadimplência: a Virtu não reporta recusa, então uma renovação que
- * falha aparece como assinatura inadimplente e não como cobrança negada (D-04).
+ * The story's third alert, "two declined charges in a row", became the delinquency
+ * alert (STORY-237, D-04): a renewal that fails shows up as a `defaulter`
+ * subscription, not as a declined charge.
  */
 final readonly class BillingAlert
 {
