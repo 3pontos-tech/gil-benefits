@@ -14,10 +14,11 @@ return [
         'description_line2' => 'Escolha o que mais faz sentido pro seu momento atual!',
         'product_details' => 'Detalhes do Produto',
         'select_employees' => 'Selecione o número de colaboradores para sua avaliação financeira',
-        'yes' => 'Sim',
         'subtotal' => 'Subtotal',
         'per_month' => '/mês',
         'complete_subscription' => 'Finalizar Assinatura',
+        'no_plan_available' => 'Nenhum plano disponível no momento. Tente de novo mais tarde ou fale com o suporte.',
+        'plan_not_on_sale' => 'Este plano não está mais disponível. Confira o plano atual na lista.',
     ],
     'company_plan_inactive' => [
         'title' => 'Plano da empresa inativo',

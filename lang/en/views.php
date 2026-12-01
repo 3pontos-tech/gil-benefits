@@ -14,10 +14,11 @@ return [
         'description_line2' => 'Choose what makes the most sense for your current situation!',
         'product_details' => 'Product Details',
         'select_employees' => 'Select the number of employees for your financial assessment',
-        'yes' => 'Yes',
         'subtotal' => 'Subtotal',
         'per_month' => '/month',
         'complete_subscription' => 'Complete Subscription',
+        'no_plan_available' => 'No plan is available right now. Try again later or contact support.',
+        'plan_not_on_sale' => 'This plan is no longer available. Check the current plan in the list.',
     ],
     'company_plan_inactive' => [
         'title' => 'Company plan inactive',

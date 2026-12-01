@@ -181,6 +181,22 @@ it('exposes the view-plan action and renders description and features in the mod
         ->toContain(trans_choice('panel-app::widgets.plan_details.monthly_appointments', 1, ['count' => 1]));
 });
 
+it('shows the plan subtitle and lists each benefit line in the plan modal', function (): void {
+    $employee = actingAsSubscribedEmployee(monthlyLimit: 2);
+    $employee->subscriptions()->sole()->price->plan->update([
+        'description' => "Cuidado financeiro no seu ritmo\nAtendimento individual com planejador financeiro\nAcesso ao Canal de Produtos",
+    ]);
+
+    livewire(PlanCreditsWidget::class)
+        ->mountAction('viewPlan')
+        ->assertSeeInOrder([
+            '<p>Cuidado financeiro no seu ritmo<',
+            'Acesso ao WhatsApp',
+            'Atendimento individual com planejador financeiro',
+            'Acesso ao Canal de Produtos',
+        ], false);
+});
+
 it('lists every applicable block reason at once', function (): void {
     $employee = actingAsEmployee(); // CompanyPlan: 1 consulta/mês, sem créditos
 

@@ -33,21 +33,17 @@ beforeEach(function (): void {
     $this->company = Company::factory()->recycle(User::factory()->companyOwner()->create())->create();
     $this->company->employees()->attach($this->employee->getKey());
 
-    // O provider é o que estiver vendendo hoje: o teste é sobre qual preço a
-    // tela mostra dentro e fora do tenant flamma, não sobre o gateway.
     $this->plan = Plan::factory()->active()
         ->forProvider(BillingProviderEnum::checkoutCases()[0])
         ->state(['type' => BillableTypeEnum::User, 'name' => 'Plano Teste'])
         ->create();
 
-    // Subsidized price — for employees whose company covers part of it
     Price::factory()->for($this->plan, 'plan')->create([
         'provider_price_id' => 'price-standard',
         'unit_amount_decimal' => 19900,
         'audience' => PriceAudienceEnum::Subsidized,
     ]);
 
-    // Standalone price — full value, for users with no employer behind them
     Price::factory()->for($this->plan, 'plan')->create([
         'provider_price_id' => 'price-standalone-user',
         'unit_amount_decimal' => 35000,
@@ -55,27 +51,20 @@ beforeEach(function (): void {
     ]);
 });
 
-it('displays the flamma price when in the flamma-company tenant', function (): void {
+it('displays the full price in any tenant', function (string $tenant): void {
     filament()->setCurrentPanel(FilamentPanel::User->value);
     $this->actingAs($this->employee);
-    filament()->setTenant($this->flamma);
+    filament()->setTenant($this->{$tenant});
 
     livewire(UserSubscriptionPage::class)
         ->assertSee('350')
         ->assertDontSee('199');
-});
+})->with([
+    'no employer behind the user' => ['flamma'],
+    'employer without a contractual plan' => ['company'],
+]);
 
-it('displays the standard price when in a non-flamma tenant', function (): void {
-    filament()->setCurrentPanel(FilamentPanel::User->value);
-    $this->actingAs($this->employee);
-    filament()->setTenant($this->company);
-
-    livewire(UserSubscriptionPage::class)
-        ->assertSee('199')
-        ->assertDontSee('350');
-});
-
-it('checks out with the price matching the tenant audience', function (string $tenant, string $expectedPriceId): void {
+it('checks out with the full price in any tenant', function (string $tenant, string $expectedPriceId): void {
     $captured = null;
 
     $fake = new FakeBillingContract(createCheckoutUsing: function ($billable, CheckoutData $data) use (&$captured): string {
@@ -97,13 +86,11 @@ it('checks out with the price matching the tenant audience', function (string $t
 
     expect($captured?->priceId)->toBe($expectedPriceId);
 })->with([
-    'employer subsidizes' => ['company', 'price-standard'],
+    'employer without a contractual plan' => ['company', 'price-standalone-user'],
     'no employer behind the user' => ['flamma', 'price-standalone-user'],
 ]);
 
-it('hides a plan that has no price for the tenant audience', function (): void {
-    // Plano só com preço subsidiado: dentro do tenant default não há valor
-    // cheio a cobrar, então ele não pode aparecer.
+it('hides a plan that has only the subsidized price, even in an employer tenant', function (): void {
     $subsidizedOnly = Plan::factory()->active()
         ->forProvider(BillingProviderEnum::checkoutCases()[0])
         ->state(['type' => BillableTypeEnum::User, 'name' => 'Somente Subsidiado'])
@@ -117,11 +104,93 @@ it('hides a plan that has no price for the tenant audience', function (): void {
 
     filament()->setCurrentPanel(FilamentPanel::User->value);
     $this->actingAs($this->employee);
-    filament()->setTenant($this->flamma);
+    filament()->setTenant($this->company);
 
     livewire(UserSubscriptionPage::class)
         ->assertSee('Plano Teste')
         ->assertDontSee('Somente Subsidiado');
+});
+
+it('shows the plan subtitle, its benefits and the monthly price', function (): void {
+    $this->plan->update([
+        'name' => 'Para você',
+        'description' => "Cuidado financeiro no seu ritmo, com suporte de um especialista\nAtendimento individual com planejador financeiro\nRelatórios personalizados\nConteúdos e Trilhas\nAcesso ao Canal de Produtos",
+    ]);
+    Price::query()->where('provider_price_id', 'price-standalone-user')->update(['unit_amount_decimal' => 20_400]);
+
+    filament()->setCurrentPanel(FilamentPanel::User->value);
+    $this->actingAs($this->employee);
+    filament()->setTenant($this->company);
+
+    livewire(UserSubscriptionPage::class)
+        ->assertSeeInOrder([
+            'Para você',
+            'Cuidado financeiro no seu ritmo, com suporte de um especialista',
+            'Atendimento individual com planejador financeiro',
+            'Relatórios personalizados',
+            'Conteúdos e Trilhas',
+            'Acesso ao Canal de Produtos',
+            '204,00',
+        ]);
+});
+
+it('hides an inactive plan', function (): void {
+    $retired = Plan::factory()->inactive()
+        ->forProvider(BillingProviderEnum::checkoutCases()[0])
+        ->state(['type' => BillableTypeEnum::User, 'name' => 'Plano Antigo'])
+        ->create();
+    Price::factory()->for($retired, 'plan')->standalone()->create();
+
+    filament()->setCurrentPanel(FilamentPanel::User->value);
+    $this->actingAs($this->employee);
+    filament()->setTenant($this->flamma);
+
+    livewire(UserSubscriptionPage::class)
+        ->assertSee('Plano Teste')
+        ->assertDontSee('Plano Antigo');
+});
+
+it('says no plan is available when the plan prices were all switched off', function (): void {
+    Price::query()->update(['active' => false]);
+
+    filament()->setCurrentPanel(FilamentPanel::User->value);
+    $this->actingAs($this->employee);
+    filament()->setTenant($this->flamma);
+
+    livewire(UserSubscriptionPage::class)
+        ->assertSee('Nenhum plano disponível no momento. Tente de novo mais tarde ou fale com o suporte.')
+        ->assertDontSee('Finalizar Assinatura');
+});
+
+it('refuses to check out a plan that is not on sale', function (): void {
+    $retired = Plan::factory()->inactive()
+        ->forProvider(BillingProviderEnum::checkoutCases()[0])
+        ->state(['type' => BillableTypeEnum::User, 'slug' => 'plano-antigo'])
+        ->create();
+    Price::factory()->for($retired, 'plan')->standalone()->create();
+
+    $captured = null;
+    $fake = new FakeBillingContract(createCheckoutUsing: function ($billable, CheckoutData $data) use (&$captured): string {
+        $captured = $data;
+
+        return 'https://checkout.test';
+    });
+
+    $this->instance(BillingManager::class, Mockery::mock(new BillingManager(app()), function ($mock) use ($fake): void {
+        $mock->makePartial();
+        $mock->shouldReceive('getDriver')->andReturn($fake);
+    }));
+
+    filament()->setCurrentPanel(FilamentPanel::User->value);
+    $this->actingAs($this->employee);
+    filament()->setTenant($this->flamma);
+
+    livewire(UserSubscriptionPage::class)
+        ->call('checkout', 'plano-antigo')
+        ->assertNotified('Este plano não está mais disponível. Confira o plano atual na lista.')
+        ->assertNoRedirect();
+
+    expect($captured)->toBeNull();
 });
 
 describe('desconto do convite da Clau', function (): void {
@@ -204,7 +273,7 @@ describe('desconto do convite da Clau', function (): void {
         expect($captured?->discount)->toBeNull();
     });
 
-    it('não aplica desconto no tenant subsidiado', function (): void {
+    it('aplica o desconto também no tenant de uma empresa sem plano contratual', function (): void {
         $captured = null;
 
         $fake = new FakeDiscountableBillingContract(createCheckoutUsing: function ($billable, CheckoutData $data) use (&$captured): string {
@@ -222,11 +291,13 @@ describe('desconto do convite da Clau', function (): void {
         $this->actingAs($this->employee);
         filament()->setTenant($this->company);
 
-        livewire(UserSubscriptionPage::class)
-            ->assertDontSee('30% de desconto')
-            ->call('checkout', $this->plan->slug);
+        $offerKey = 'grant:' . DiscountGrant::query()->value('id');
 
-        expect($captured?->discount)->toBeNull();
+        livewire(UserSubscriptionPage::class)
+            ->assertSee('30% de desconto')
+            ->call('checkout', $this->plan->slug, $offerKey);
+
+        expect($captured?->discount?->percentOff)->toBe(30);
     });
 
     it('não aplica desconto com o grant vencido', function (): void {

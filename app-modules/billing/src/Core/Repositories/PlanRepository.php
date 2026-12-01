@@ -29,5 +29,12 @@ interface PlanRepository
      */
     public function getCheckoutPlansFor(string $name): Collection;
 
+    /**
+     * Person plans on sale with a price for the audience sold to people (ADR billing/2026-12-01).
+     *
+     * @return Collection<int, PlanEntity>
+     */
+    public function getPlansOnSaleToPeople(): Collection;
+
     public function getActiveTenantPlan(BillingProviderEnum $provider): PlanEntity;
 }
