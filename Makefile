@@ -62,11 +62,12 @@ essentials-seeder: ## Run the essentials seeder
 	@echo "Essentials Seeder completed."
 	@echo "Seeding Stripe plans (needs STRIPE_SECRET with a test key)"
 	@php artisan stripe:plan:create flamma-company "Flamma Empresas" 4490 --type=company --audience=subsidized
-	@php artisan stripe:plan:create flamma-gold "Flamma Gold" 15000 --type=user --audience=subsidized
-	@php artisan stripe:plan:create flamma-gold "Flamma Gold" 25000 --type=user --audience=standalone
-	@php artisan stripe:plan:create flamma-platinum "Flamma Platinum" 18900 --type=user --audience=subsidized
-	@php artisan stripe:plan:create flamma-platinum "Flamma Platinum" 30000 --type=user --audience=standalone
-	@php artisan stripe:plan:create flamma-black "Flamma Black" 25000 --type=user --audience=subsidized
+	@php artisan stripe:plan:create para-voce "Para você" 20400 --type=user --audience=standalone \
+		--description="Cuidado financeiro no seu ritmo, com suporte de um especialista" \
+		--benefit="Atendimento individual com planejador financeiro" \
+		--benefit="Relatórios personalizados" \
+		--benefit="Conteúdos e Trilhas" \
+		--benefit="Acesso ao Canal de Produtos"
 	@php artisan app:sync-subscription-to-flamma-company
 
 .PHONY: stripe-listen

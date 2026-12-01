@@ -34,7 +34,9 @@ class CreateStripePlanCommand extends Command
         {amount : Valor mensal em centavos, ex: 30000}
         {--type=user : company ou user}
         {--audience=standalone : subsidized (empresa banca parte) ou standalone (valor cheio)}
-        {--monthly-appointments=1 : Consultas incluídas na cota mensal}';
+        {--monthly-appointments=1 : Consultas incluídas na cota mensal}
+        {--description= : Subtítulo exibido no card do plano}
+        {--benefit=* : Benefício exibido no card, um por opção}';
 
     protected $description = 'Cria plano e preço do Stripe, do banco para o Stripe';
 
@@ -52,17 +54,24 @@ class CreateStripePlanCommand extends Command
             return self::FAILURE;
         }
 
+        if (filled($this->option('benefit')) && blank($this->option('description'))) {
+            $this->error('--benefit precisa do --description: a primeira linha da descrição é o subtítulo do plano.');
+
+            return self::FAILURE;
+        }
+
         $plan = Plan::query()->withTrashed()->firstOrNew(['provider' => BillingProviderEnum::Stripe, 'slug' => $slug]);
 
         if ($plan->trashed()) {
             $plan->prices()->update(['active' => false]);
             $plan->provider_product_id = null;
+            $plan->description = '';
             $plan->deleted_at = null;
         }
 
         $plan->fill([
             'name' => $name,
-            'description' => $name,
+            'description' => $this->planDescription($plan, $name),
             'type' => $isCompany ? BillableTypeEnum::Company : BillableTypeEnum::User,
             'active' => true,
             'has_generic_trial' => false,
@@ -110,5 +119,20 @@ class CreateStripePlanCommand extends Command
         $this->info(sprintf('Plano %s criado com o preço %s.', $slug, $priceId));
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Subtitle on the first line, one benefit per line after it (ADR billing/2026-12-01). A run
+     * without the options keeps what is there, so a new amount does not wipe the text.
+     */
+    private function planDescription(Plan $plan, string $name): string
+    {
+        $lines = array_filter([(string) $this->option('description'), ...(array) $this->option('benefit')]);
+
+        if ($lines !== []) {
+            return implode("\n", $lines);
+        }
+
+        return filled($plan->description) ? $plan->description : $name;
     }
 }
