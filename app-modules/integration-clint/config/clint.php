@@ -14,6 +14,11 @@ return [
     // Opcional: sem dono, o deal fica para distribuição posterior no Clint.
     'user_id' => env('CLINT_USER_ID'),
 
+    // Tipo da atividade de pedido de contato no deal: TASK, SCHEDULE ou WHATSAPP (a decidir com o comercial).
+    'activity' => [
+        'type' => env('CLINT_ACTIVITY_TYPE', 'TASK'),
+    ],
+
     /*
      * Campos do contato no Clint, pela chave (slug) que GET /v1/account/fields devolve.
      * Os oito parâmetros de campanha (utm_*, gclid, gbraid, wbraid) já existem na conta e

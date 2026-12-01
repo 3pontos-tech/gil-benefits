@@ -8,7 +8,9 @@ use App\Support\Leads\SyncLeadWithCrm;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use Laravel\Nightwatch\Http\Middleware\Sample;
 
 function storeLeadPayload(array $overrides = []): array
 {
@@ -133,4 +135,8 @@ it('does not put personal data in clear text in the log context', function (): v
         ->and($context)->not->toContain('Maria')
         ->and($lead->logContext()['email'])->toBe('m***@empresa.com')
         ->and($lead->logContext()['phone'])->toBe('*********78');
+});
+
+it('is always sampled by Nightwatch so a lead that never reached the CRM can be diagnosed', function (): void {
+    expect(Route::getRoutes()->getByName('leads.store')?->gatherMiddleware())->toContain(Sample::always());
 });

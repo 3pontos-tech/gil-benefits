@@ -17,13 +17,21 @@ beforeEach(function (): void {
     ]);
 });
 
-it('is configured only with token, origin and stage', function (): void {
+it('is configured with the token alone, so the contact is created even without a funnel', function (): void {
     expect(resolve(ClintClient::class)->isConfigured())->toBeTrue();
 
-    foreach (['api_token', 'origin_id', 'stage_id'] as $key) {
+    config(['clint.api_token' => null]);
+
+    expect(resolve(ClintClient::class)->isConfigured())->toBeFalse();
+});
+
+it('has a funnel only with origin and stage', function (): void {
+    expect(resolve(ClintClient::class)->hasFunnel())->toBeTrue();
+
+    foreach (['origin_id', 'stage_id'] as $key) {
         config(['clint.' . $key => null]);
 
-        expect(resolve(ClintClient::class)->isConfigured())->toBeFalse();
+        expect(resolve(ClintClient::class)->hasFunnel())->toBeFalse();
 
         config(['clint.' . $key => 'x']);
     }

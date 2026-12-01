@@ -12,11 +12,20 @@ use Illuminate\Support\Facades\Http;
  */
 class ClintClient
 {
+    /**
+     * Só a credencial: com ela o contato é criado mesmo sem funil configurado.
+     */
     public function isConfigured(): bool
     {
-        return filled(config('clint.api_token'))
-            && filled(config('clint.origin_id'))
-            && filled(config('clint.stage_id'));
+        return filled(config('clint.api_token'));
+    }
+
+    /**
+     * Origem (funil) e estágio de entrada: sem eles o deal e a atividade são pulados.
+     */
+    public function hasFunnel(): bool
+    {
+        return filled(config('clint.origin_id')) && filled(config('clint.stage_id'));
     }
 
     public function originId(): string

@@ -7,6 +7,7 @@ use App\Http\Controllers\RedirectToHeroVideo;
 use App\Http\Middleware\CaptureLeadAttribution;
 use App\Models\Users\User;
 use Illuminate\Support\Facades\Route;
+use Laravel\Nightwatch\Http\Middleware\Sample;
 use TresPontosTech\Appointments\Mail\AppointmentCancelledMail;
 use TresPontosTech\Appointments\Mail\AppointmentCompletedMail;
 use TresPontosTech\Appointments\Mail\AppointmentRequestedAdminMail;
@@ -34,9 +35,11 @@ Route::middleware(CaptureLeadAttribution::class)->group(function (): void {
 });
 
 // Pública, e cria registro em CRM: o throttle limita o abuso por IP e o campo-armadilha
-// do modal barra robô. Responde 202 sem esperar o CRM.
+// do modal barra robô. Responde 202 sem esperar o CRM. Sample::always() garante que a rota
+// e os jobs que ela despacha (que herdam a decisão) nunca fiquem fora do Nightwatch, mesmo
+// com amostragem: é por ele que se vê um lead que não chegou ao CRM.
 Route::post('/leads', [LeadController::class, 'store'])
-    ->middleware('throttle:10,1')
+    ->middleware([Sample::always(), 'throttle:10,1'])
     ->name('leads.store');
 
 Route::get('/midia/hero/{rendition}', RedirectToHeroVideo::class)

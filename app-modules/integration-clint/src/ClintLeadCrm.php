@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TresPontosTech\IntegrationClint;
 
+use App\Support\Leads\ContactWindow;
 use App\Support\Leads\LeadAttribution;
 use App\Support\Leads\LeadCrm;
 use App\Support\Leads\LeadData;
@@ -54,6 +55,83 @@ final readonly class ClintLeadCrm implements LeadCrm
         $this->tag($contactId, $lead);
 
         return $contactId;
+    }
+
+    public function hasFunnel(): bool
+    {
+        return $this->client->hasFunnel();
+    }
+
+    /**
+     * Não manda `name`: no Clint o nome do deal é o do contato, e mandar um nome renomearia a
+     * pessoa. A origem do site já identifica o deal no funil; a campanha vai nos campos.
+     *
+     * @throws RequestException
+     */
+    public function openDeal(LeadData $lead, string $contactId): string
+    {
+        // A API aceita um segundo deal para o mesmo contato, então a regra de recorrência é nossa.
+        $open = $this->client->request()
+            ->get('/v1/deals', [
+                'limit' => 1,
+                'contact_id' => $contactId,
+                'origin_id' => $this->client->originId(),
+                'status' => 'OPEN',
+            ])
+            ->throw()
+            ->json('data.0.id');
+
+        if (filled($open)) {
+            return (string) $open;
+        }
+
+        $payload = array_filter([
+            'origin_id' => $this->client->originId(),
+            'stage_id' => $this->client->stageId(),
+            'contact_id' => $contactId,
+            'user_id' => $this->client->userId(),
+            'fields' => $this->attributionFields($lead),
+        ], fn (mixed $value): bool => $value !== [] && $value !== null);
+
+        return (string) $this->client->request()->post('/v1/deals', $payload)->throw()->json('data.id');
+    }
+
+    /**
+     * O pedido de contato no deal. O título e o texto dizem que a janela é preferência e não um
+     * horário combinado; o prazo é o início da janela no próximo dia útil.
+     *
+     * @throws RequestException
+     */
+    public function requestContact(LeadData $lead, string $dealId): void
+    {
+        $window = $lead->answers['contact_window'] ?? '';
+
+        if (! ContactWindow::isKnown($window)) {
+            return;
+        }
+
+        $label = ContactWindow::label($window);
+
+        $response = $this->client->request()->post('/v2/activities', [
+            'deal_id' => $dealId,
+            'type' => config()->string('clint.activity.type'),
+            'title' => 'Pedido de contato (preferência: ' . $label . ')',
+            'content' => 'A pessoa pediu contato pelo site e prefere ' . $label . '. Isso é uma preferência: não é um horário combinado.',
+            'due_at' => ContactWindow::dueAt($window, now())->toIso8601String(),
+        ]);
+
+        // Sem a flag ACTIVITIES_API ou o escopo activities:write a API responde 403: a etapa é
+        // pulada, e o contato e o deal já criados seguem como estão.
+        if ($response->status() === 403) {
+            Log::warning('A conta do Clint não tem o recurso de atividades (HTTP 403); o pedido de contato foi pulado.', [
+                ...$lead->logContext(),
+                'deal_id' => $dealId,
+            ]);
+
+            return;
+        }
+
+        $response->throw();
     }
 
     /**

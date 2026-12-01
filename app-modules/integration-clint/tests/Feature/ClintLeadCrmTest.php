@@ -6,6 +6,7 @@ use App\Support\Leads\LeadCrm;
 use App\Support\Leads\LeadData;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use TresPontosTech\IntegrationClint\ClintLeadCrm;
@@ -42,7 +43,7 @@ function clintTestLead(array $overrides = []): LeadData
  * Um Clint falso que responde como a conta real respondeu nos testes: busca por e-mail e por
  * telefone, criação com 201 e id em data.id, e 400 quando o e-mail já existe.
  *
- * @param  array{byEmail?: list<array<string, mixed>>, byPhone?: list<array<string, mixed>>, create?: array{0: int, 1: array<string, mixed>}}  $world
+ * @param  array{byEmail?: list<array<string, mixed>>, byPhone?: list<array<string, mixed>>, create?: array{0: int, 1: array<string, mixed>}, openDeals?: list<array<string, mixed>>, dealCreate?: array{0: int, 1: array<string, mixed>}, activity?: array{0: int, 1: array<string, mixed>}}  $world
  */
 function fakeClint(array $world = []): ArrayObject
 {
@@ -62,6 +63,22 @@ function fakeClint(array $world = []): ArrayObject
 
         if ($request->method() === 'POST' && $path === '/v1/contacts') {
             [$status, $body] = $world['create'] ?? [201, ['status' => 201, 'data' => ['id' => 'novo-1']]];
+
+            return Http::response($body, $status);
+        }
+
+        if ($request->method() === 'GET' && $path === '/v1/deals') {
+            return Http::response(['status' => 200, 'data' => $world['openDeals'] ?? []]);
+        }
+
+        if ($request->method() === 'POST' && $path === '/v1/deals') {
+            [$status, $body] = $world['dealCreate'] ?? [201, ['status' => 201, 'data' => ['id' => 'deal-1']]];
+
+            return Http::response($body, $status);
+        }
+
+        if ($request->method() === 'POST' && $path === '/v2/activities') {
+            [$status, $body] = $world['activity'] ?? [201, ['status' => 201, 'data' => ['id' => 'atividade-1']]];
 
             return Http::response($body, $status);
         }
@@ -280,4 +297,139 @@ it('sends the api-token on every call and reports when it is not configured', fu
     config(['clint.api_token' => null]);
 
     expect(resolve(ClintLeadCrm::class)->isConfigured())->toBeFalse();
+});
+
+it('has a funnel only with origin and stage', function (): void {
+    expect(resolve(ClintLeadCrm::class)->hasFunnel())->toBeTrue();
+
+    foreach (['origin_id', 'stage_id'] as $key) {
+        config(['clint.' . $key => null]);
+
+        expect(resolve(ClintLeadCrm::class)->hasFunnel())->toBeFalse();
+
+        config(['clint.' . $key => 'x']);
+    }
+});
+
+it('creates the deal in the site origin and entry stage with the campaign, without renaming the contact', function (): void {
+    $calls = fakeClint();
+
+    expect(resolve(ClintLeadCrm::class)->openDeal(clintTestLead(), 'c-1'))->toBe('deal-1');
+
+    $create = clintCalls($calls, 'POST', '#^/v1/deals$#')[0]['body'];
+
+    expect($create)->toBe([
+        'origin_id' => 'origin-1',
+        'stage_id' => 'stage-1',
+        'contact_id' => 'c-1',
+        'fields' => ['utm_source' => 'google', 'utm_medium' => 'cpc', 'gclid' => 'Cj0KCQiA-abc'],
+    ])
+        // No Clint o nome do deal é o do contato: mandar `name` renomearia a pessoa.
+        ->and($create)->not->toHaveKeys(['name', 'phone', 'email']);
+});
+
+it('asks for the open deals of the contact in the site origin before creating one', function (): void {
+    $calls = fakeClint();
+
+    resolve(ClintLeadCrm::class)->openDeal(clintTestLead(), 'c-1');
+
+    expect(clintCalls($calls, 'GET', '#^/v1/deals$#')[0]['query'])
+        ->toMatchArray(['contact_id' => 'c-1', 'origin_id' => 'origin-1', 'status' => 'OPEN']);
+});
+
+it('does not create a second open deal for a returning contact', function (): void {
+    $calls = fakeClint(['openDeals' => [['id' => 'deal-aberto']]]);
+
+    expect(resolve(ClintLeadCrm::class)->openDeal(clintTestLead(), 'c-1'))->toBe('deal-aberto');
+
+    expect(clintCalls($calls, 'POST', '#^/v1/deals$#'))->toBeEmpty();
+});
+
+it('gives the deal an owner only when one is configured', function (): void {
+    $calls = fakeClint();
+
+    resolve(ClintLeadCrm::class)->openDeal(clintTestLead(), 'c-1');
+
+    expect(clintCalls($calls, 'POST', '#^/v1/deals$#')[0]['body'])->not->toHaveKey('user_id');
+
+    config(['clint.user_id' => 'user-1']);
+
+    $calls = fakeClint();
+    resolve(ClintLeadCrm::class)->openDeal(clintTestLead(), 'c-1');
+
+    expect(clintCalls($calls, 'POST', '#^/v1/deals$#')[0]['body']['user_id'])->toBe('user-1');
+});
+
+it('sends no fields on the deal when there is no campaign', function (): void {
+    $calls = fakeClint();
+
+    resolve(ClintLeadCrm::class)->openDeal(clintTestLead(['attribution' => []]), 'c-1');
+
+    expect(clintCalls($calls, 'POST', '#^/v1/deals$#')[0]['body'])->not->toHaveKey('fields');
+});
+
+it('throws when the deal cannot be created so the queue can retry only that step', function (int $status): void {
+    fakeClint(['dealCreate' => [$status, ['status' => $status, 'message' => 'erro']]]);
+
+    expect(fn () => resolve(ClintLeadCrm::class)->openDeal(clintTestLead(), 'c-1'))
+        ->toThrow(RequestException::class);
+})->with([422, 500]);
+
+it('asks for the contact in the window the person chose, as a preference and not an appointment', function (string $window, string $label, string $dueAt): void {
+    // Quarta-feira, 2 de dezembro de 2026, 10h em São Paulo.
+    Date::setTestNow(Date::parse('2026-12-02 10:00:00', 'America/Sao_Paulo'));
+    $calls = fakeClint();
+
+    resolve(ClintLeadCrm::class)->requestContact(clintTestLead(['answers' => ['contact_window' => $window]]), 'deal-1');
+
+    $body = clintCalls($calls, 'POST', '#^/v2/activities$#')[0]['body'];
+
+    expect($body['deal_id'])->toBe('deal-1')
+        ->and($body['type'])->toBe('TASK')
+        ->and($body['due_at'])->toBe($dueAt)
+        ->and($body['title'])->toBe('Pedido de contato (preferência: ' . $label . ')')
+        ->and($body['content'])->toContain($label)->toContain('não é um horário combinado')
+        ->and($body['title'])->not->toContain('eunião');
+
+    Date::setTestNow();
+})->with([
+    'morning' => ['morning', 'manhã (8h às 12h)', '2026-12-03T08:00:00-03:00'],
+    'afternoon' => ['afternoon', 'tarde (12h às 18h)', '2026-12-03T12:00:00-03:00'],
+    'evening' => ['evening', 'noite (18h às 21h)', '2026-12-03T18:00:00-03:00'],
+]);
+
+it('moves the deadline to monday when the next day is the weekend', function (): void {
+    // Sexta-feira, 4 de dezembro de 2026.
+    Date::setTestNow(Date::parse('2026-12-04 15:00:00', 'America/Sao_Paulo'));
+    $calls = fakeClint();
+
+    resolve(ClintLeadCrm::class)->requestContact(clintTestLead(['answers' => ['contact_window' => 'morning']]), 'deal-1');
+
+    expect(clintCalls($calls, 'POST', '#^/v2/activities$#')[0]['body']['due_at'])->toBe('2026-12-07T08:00:00-03:00');
+
+    Date::setTestNow();
+});
+
+it('skips the activity and only logs when the account does not have the activities feature', function (): void {
+    Log::spy();
+    fakeClint(['activity' => [403, ['status' => 403, 'message' => 'This feature is not available for your account.']]]);
+
+    resolve(ClintLeadCrm::class)->requestContact(clintTestLead(['answers' => ['contact_window' => 'morning']]), 'deal-1');
+
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $context): bool => $context['deal_id'] === 'deal-1')->once();
+});
+
+it('throws for an activity failure other than the missing feature', function (int $status): void {
+    fakeClint(['activity' => [$status, ['status' => $status, 'message' => 'erro']]]);
+
+    expect(fn () => resolve(ClintLeadCrm::class)->requestContact(clintTestLead(['answers' => ['contact_window' => 'morning']]), 'deal-1'))
+        ->toThrow(RequestException::class);
+})->with([400, 401, 500]);
+
+it('does not call the API when the person did not choose a window', function (): void {
+    $calls = fakeClint();
+
+    resolve(ClintLeadCrm::class)->requestContact(clintTestLead(['answers' => ['profile' => 'company']]), 'deal-1');
+
+    expect(clintCalls($calls, 'POST', '#^/v2/activities$#'))->toBeEmpty();
 });
