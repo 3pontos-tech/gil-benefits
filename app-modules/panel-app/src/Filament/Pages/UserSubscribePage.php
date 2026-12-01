@@ -71,6 +71,10 @@ class UserSubscribePage extends Page
             return;
         }
 
+        if ($this->leavesWhenPlanIsNotOnSale()) {
+            return;
+        }
+
         $this->plan = $this->checkoutPlan()->slug;
         $this->step = max(self::STEP_PROLOGUE, min(self::STEP_COMMITMENT, $this->step));
         $this->name = (string) $user->name;

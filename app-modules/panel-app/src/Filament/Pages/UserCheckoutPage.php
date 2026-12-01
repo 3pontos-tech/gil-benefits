@@ -79,6 +79,10 @@ class UserCheckoutPage extends Page
             return;
         }
 
+        if ($this->leavesWhenPlanIsNotOnSale()) {
+            return;
+        }
+
         $this->plan = $this->checkoutPlan()->slug;
         $this->name = (string) $user->name;
         $this->email = (string) $user->email;

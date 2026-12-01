@@ -13,7 +13,6 @@ use TresPontosTech\Billing\Core\DTOs\BillingPortal;
 use TresPontosTech\Billing\Core\DTOs\CheckoutData;
 use TresPontosTech\Billing\Core\Enums\BillableTypeEnum;
 use TresPontosTech\Billing\Core\Enums\BillingProviderEnum;
-use TresPontosTech\Billing\Core\Enums\PriceAudienceEnum;
 use TresPontosTech\Billing\Core\Models\Plan;
 use TresPontosTech\Billing\Core\Models\Price;
 use TresPontosTech\Billing\Core\Models\Subscriptions\Subscription;
@@ -48,10 +47,9 @@ beforeEach(function (): void {
         ->create();
     $plan = $this->plan;
 
-    Price::factory()->for($plan, 'plan')->create([
+    Price::factory()->for($plan, 'plan')->standalone()->create([
         'provider_price_id' => 'price_gold',
         'unit_amount_decimal' => 25_000,
-        'audience' => PriceAudienceEnum::Subsidized,
     ]);
 
     filament()->setCurrentPanel(FilamentPanel::User->value);
@@ -451,4 +449,16 @@ it('does not open the page for a gateway that cannot pay inside it', function ()
     }));
 
     livewire(UserCheckoutPage::class)->assertStatus(404);
+});
+
+it('sends a link to a plan that is not on sale back to the plan list with a message', function (): void {
+    $retired = Plan::factory()->inactive()
+        ->forProvider(BillingProviderEnum::Stripe)
+        ->state(['type' => BillableTypeEnum::User, 'slug' => 'plano-antigo'])
+        ->create();
+    Price::factory()->for($retired, 'plan')->standalone()->create();
+
+    livewire(UserCheckoutPage::class, ['plan' => 'plano-antigo'])
+        ->assertNotified('Este plano não está mais disponível. Confira o plano atual na lista.')
+        ->assertRedirect(UserSubscriptionPage::getUrl());
 });

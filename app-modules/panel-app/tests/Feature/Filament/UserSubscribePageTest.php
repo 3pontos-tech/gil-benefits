@@ -8,7 +8,6 @@ use App\Models\Users\User;
 use Illuminate\Support\Facades\Cache;
 use TresPontosTech\Billing\Core\Enums\BillableTypeEnum;
 use TresPontosTech\Billing\Core\Enums\BillingProviderEnum;
-use TresPontosTech\Billing\Core\Enums\PriceAudienceEnum;
 use TresPontosTech\Billing\Core\Models\Plan;
 use TresPontosTech\Billing\Core\Models\Price;
 use TresPontosTech\Company\Models\Company;
@@ -17,6 +16,7 @@ use TresPontosTech\IntegrationStripe\Testing\FakeStripeApi;
 use TresPontosTech\PanelApp\Filament\Pages\UserCheckoutPage;
 use TresPontosTech\PanelApp\Filament\Pages\UserDashboard;
 use TresPontosTech\PanelApp\Filament\Pages\UserSubscribePage;
+use TresPontosTech\PanelApp\Filament\Pages\UserSubscriptionPage;
 
 use function Pest\Livewire\livewire;
 
@@ -38,10 +38,9 @@ beforeEach(function (): void {
         ->state(['type' => BillableTypeEnum::User, 'name' => 'Flamma Gold'])
         ->create();
 
-    Price::factory()->for($this->plan, 'plan')->create([
+    Price::factory()->for($this->plan, 'plan')->standalone()->create([
         'provider_price_id' => 'price_gold',
         'unit_amount_decimal' => 25_000,
-        'audience' => PriceAudienceEnum::Subsidized,
     ]);
 
     filament()->setCurrentPanel(FilamentPanel::User->value);
@@ -117,4 +116,16 @@ it('sends someone who already has access to the dashboard', function (): void {
     ]);
 
     livewire(UserSubscribePage::class)->assertRedirect(UserDashboard::getUrl());
+});
+
+it('sends a link to a plan that is not on sale back to the plan list with a message', function (): void {
+    $retired = Plan::factory()->inactive()
+        ->forProvider(BillingProviderEnum::Stripe)
+        ->state(['type' => BillableTypeEnum::User, 'slug' => 'plano-antigo'])
+        ->create();
+    Price::factory()->for($retired, 'plan')->standalone()->create();
+
+    livewire(UserSubscribePage::class, ['plan' => 'plano-antigo'])
+        ->assertNotified('Este plano não está mais disponível. Confira o plano atual na lista.')
+        ->assertRedirect(UserSubscriptionPage::getUrl());
 });

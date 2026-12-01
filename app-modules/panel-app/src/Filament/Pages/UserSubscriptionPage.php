@@ -19,7 +19,6 @@ use TresPontosTech\Billing\Core\Entities\PlanEntity;
 use TresPontosTech\Billing\Core\Entities\PriceEntity;
 use TresPontosTech\Billing\Core\Enums\PriceAudienceEnum;
 use TresPontosTech\Billing\Core\Repositories\PlanRepository;
-use TresPontosTech\Company\Models\Company;
 use TresPontosTech\Discounts\Actions\ListAvailableDiscounts;
 use TresPontosTech\Discounts\Actions\RedeemDiscountCode;
 use TresPontosTech\Discounts\Actions\ReleaseDiscountRedemption;
@@ -58,7 +57,7 @@ class UserSubscriptionPage extends Page
 
         return [
             'plans' => $plans,
-            'audience' => $this->audienceForTenant(),
+            'audience' => PriceAudienceEnum::soldToPeople(),
             'offersByPlan' => $plans->mapWithKeys(fn (PlanEntity $plan): array => [
                 $plan->slug => $this->offersFor($plan),
             ])->all(),
@@ -111,7 +110,14 @@ class UserSubscriptionPage extends Page
         /** @var User $user */
         $user = auth()->user();
 
-        $plan = resolve(PlanRepository::class)->get($planSlug);
+        $plan = $this->checkoutPlans()->firstWhere('slug', $planSlug);
+
+        if (! $plan instanceof PlanEntity) {
+            Notification::make()->danger()->title(__('views.subscriptions.plan_not_on_sale'))->send();
+
+            return;
+        }
+
         $this->selectedPlanSlug = $planSlug;
 
         if (resolve(BillingManager::class)->getDriver($plan->provider) instanceof SupportsEmbeddedCheckout) {
@@ -157,7 +163,7 @@ class UserSubscriptionPage extends Page
 
         $this->selectedOffers[$planSlug] = $offerKey ?? '';
 
-        $price = $this->resolvePriceForTenant($plan->prices->all());
+        $price = $this->priceSoldToPeople($plan->prices->all());
 
         $data = new CheckoutData(
             planSlug: $plan->slug,
@@ -218,9 +224,9 @@ class UserSubscriptionPage extends Page
     }
 
     /** @param PriceEntity[] $prices */
-    private function resolvePriceForTenant(array $prices): PriceEntity
+    private function priceSoldToPeople(array $prices): PriceEntity
     {
-        $audience = $this->audienceForTenant();
+        $audience = PriceAudienceEnum::soldToPeople();
 
         // Sem fallback de propósito: cobrar o preço da outra audiência é pior
         // que falhar, porque passa despercebido.
@@ -232,15 +238,7 @@ class UserSubscriptionPage extends Page
     /** @return Collection<int, PlanEntity> */
     private function checkoutPlans(): Collection
     {
-        $audience = $this->audienceForTenant();
-
-        // Um plano sem preço para esta audiência não tem o que cobrar aqui, e
-        // mostrá-lo levaria o checkout a escolher o preço da outra audiência.
-        return resolve(PlanRepository::class)
-            ->getCheckoutPlansFor('user')
-            ->filter(fn (PlanEntity $plan): bool => $plan->prices->contains(
-                fn (PriceEntity $price): bool => $price->audience === $audience
-            ));
+        return resolve(PlanRepository::class)->getPlansOnSaleToPeople();
     }
 
     /** @return Collection<int, DiscountOffer> */
@@ -252,7 +250,7 @@ class UserSubscriptionPage extends Page
         return resolve(ListAvailableDiscounts::class)->handle(
             $user,
             $plan,
-            $this->audienceForTenant(),
+            PriceAudienceEnum::soldToPeople(),
             resolve(BillingManager::class)->getDriver($plan->provider),
         );
     }
@@ -264,15 +262,5 @@ class UserSubscriptionPage extends Page
                 $plan->slug => $this->offersFor($plan)->pluck('key')->first() ?? '',
             ])
             ->all();
-    }
-
-    private function audienceForTenant(): PriceAudienceEnum
-    {
-        /** @var Company|null $tenant */
-        $tenant = filament()->getTenant();
-
-        return $tenant?->subsidizesEmployees() ?? true
-            ? PriceAudienceEnum::Subsidized
-            : PriceAudienceEnum::Standalone;
     }
 }
