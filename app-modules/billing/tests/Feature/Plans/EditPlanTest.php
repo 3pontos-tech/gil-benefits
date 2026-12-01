@@ -16,3 +16,15 @@ it('should render', function (): void {
     livewire(EditPlan::class, ['record' => $plan->getKey()])
         ->assertOk();
 });
+
+it('saves the subtitle and the benefits written in the description', function (): void {
+    $plan = Plan::factory()->stripe()->create(['description' => 'Para você']);
+    $description = "Cuidado financeiro no seu ritmo, com suporte de um especialista\nAtendimento individual com planejador financeiro";
+
+    livewire(EditPlan::class, ['record' => $plan->getKey()])
+        ->fillForm(['description' => $description])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($plan->refresh()->description)->toBe($description);
+});
