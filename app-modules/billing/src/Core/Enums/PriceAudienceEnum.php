@@ -23,6 +23,15 @@ enum PriceAudienceEnum: string implements HasColor, HasLabel
     /** Usuário sem empregador por trás: paga o valor cheio. */
     case Standalone = 'standalone';
 
+    /**
+     * B2B without a contractual plan is off, so a person buys at the full price in any
+     * tenant; `Subsidized` stays for when it comes back (ADR billing/2026-12-01).
+     */
+    public static function soldToPeople(): self
+    {
+        return self::Standalone;
+    }
+
     public function getColor(): array
     {
         return match ($this) {

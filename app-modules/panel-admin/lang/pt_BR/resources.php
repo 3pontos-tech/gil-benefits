@@ -156,6 +156,10 @@ return [
             'tax_ids_collected' => 'CPFs serão coletados para este plano.',
             'tax_ids_not_collected' => 'CPFs não serão coletados para este plano.',
         ],
+        'form' => [
+            'description' => 'Descrição',
+            'description_helper' => 'Primeira linha: o subtítulo do plano. Cada linha seguinte vira um benefício no card da tela de assinatura.',
+        ],
         'created_date' => 'Data de Criação',
         'last_modified_date' => 'Última Modificação',
     ],
@@ -195,6 +199,7 @@ return [
             'billing_scheme_helper' => 'Como a cobrança é calculada (por_unidade, escalonado, etc).',
             'tiers_mode_helper' => 'Se a cobrança for escalonada, escolha o modo (graduado, volume).',
             'unit_amount' => 'Valor Unitário (centavos)',
+            'unit_amount_read_only_tip' => 'O valor não muda por aqui: o preço no Stripe é fixo, então a tela mostraria o valor novo e a cobrança continuaria no antigo. Para mudar o valor, rode php artisan stripe:plan:create com o valor novo. Ele cria um preço novo e aposenta este, que continua valendo para quem já assina.',
             'monthly_appointments' => 'Consultas Mensais',
             'monthly_appointments_helper' => 'Quantas consultas estão incluídas por mês.',
             'audience' => 'Público',

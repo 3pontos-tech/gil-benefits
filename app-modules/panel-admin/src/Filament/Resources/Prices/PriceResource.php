@@ -98,7 +98,13 @@ class PriceResource extends Resource
                                     ->label(__('panel-admin::resources.prices.form.unit_amount'))
                                     ->suffix('¢')
                                     ->required()
-                                    ->integer(),
+                                    ->integer()
+                                    ->readOnly(fn (?Price $record): bool => $record instanceof Price)
+                                    ->dehydrated(fn (?Price $record): bool => ! $record instanceof Price)
+                                    ->hintIcon(
+                                        fn (?Price $record): ?Heroicon => $record instanceof Price ? Heroicon::InformationCircle : null,
+                                        tooltip: __('panel-admin::resources.prices.form.unit_amount_read_only_tip'),
+                                    ),
 
                                 TextInput::make('monthly_appointments')
                                     ->label(__('panel-admin::resources.prices.form.monthly_appointments'))

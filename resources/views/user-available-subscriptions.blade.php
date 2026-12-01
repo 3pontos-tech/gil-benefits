@@ -1,7 +1,7 @@
 @php use Filament\Support\Icons\Heroicon;use Illuminate\Support\Collection;use Illuminate\Support\Number;use TresPontosTech\Billing\Core\Entities\PlanEntity;use TresPontosTech\Billing\Core\Entities\PriceEntity;use TresPontosTech\Billing\Core\Enums\PriceAudienceEnum;use TresPontosTech\Discounts\DTOs\DiscountOffer; @endphp
 @props([
     'plans',
-    'audience' => PriceAudienceEnum::Subsidized,
+    'audience' => PriceAudienceEnum::soldToPeople(),
     'offersByPlan' => [],
 ])
 
@@ -47,6 +47,9 @@
                 <x-filament::section
                     :heading="__('views.subscriptions.product_details')"
                     :description="__('views.subscriptions.select_employees')">
+                    @if($sortedPlans->isEmpty())
+                    <p class="py-6 text-center text-gray-500">{{ __('views.subscriptions.no_plan_available') }}</p>
+                    @else
                     <form wire:submit="applyCode" class="mb-6 min-w-0">
                         <label for="discount-code" class="mb-1 block text-sm font-medium">Tenho um código</label>
                         <div class="flex flex-col gap-2 sm:flex-row">
@@ -74,11 +77,6 @@
                             @php
                                 /** @var PlanEntity $plan */
                                 $price = $priceFor($plan);
-                                $features =  [
-                                    'appointments' => $price->monthlyAppointments,
-                                    'whatsapp_access' => $price->whatsappEnabled,
-                                    'exclusive_materials' => $price->materialsEnabled,
-                                ];
                                 $formatted = $price ? Number::currency(($price->priceInCents ?? 0) / 100, 'BRL', 'pt_BR') : '';
                                 /** @var Collection<int, DiscountOffer> $offers */
                                 $offers = $offersByPlan[$plan->slug] ?? collect();
@@ -122,27 +120,20 @@
 
                                 </x-slot>
                                 <x-slot name="description">
-                                    @foreach($features as $key => $feature)
-                                        <div class="flex">
-                                            <span class="text-gray-500">{{ __('all.' . $key) }}</span>
-                                            @if(is_bool($feature))
-                                                @if($feature)
-                                                    <span class="ml-auto dark:text-white font-bold text-gray-950">
-                                                        {{ __('views.subscriptions.yes') }}
-                                                    </span>
-                                                @else
-                                                    <span class="ml-auto dark:text-gray-400 font-bold text-gray-950">
-                                                        --
-                                                    </span>
-                                                @endif
-                                            @else
-                                                <span class="ml-auto dark:text-white font-bold text-gray-950">
-                                                    {{ $feature }}
-                                                </span>
-                                            @endif
+                                    @if(filled($plan->summary()))
+                                        <p class="text-gray-500">{{ $plan->summary() }}</p>
+                                    @endif
 
-                                        </div>
-                                    @endforeach
+                                    @if($plan->benefits() !== [])
+                                        <ul class="mt-3 space-y-2">
+                                            @foreach($plan->benefits() as $benefit)
+                                                <li class="flex items-start gap-2">
+                                                    <x-filament::icon :icon="Heroicon::OutlinedCheckCircle" class="mt-0.5 size-5 shrink-0 text-primary-600" />
+                                                    <span class="dark:text-white text-gray-950">{{ $benefit }}</span>
+                                                </li>
+                                            @endforeach
+                                        </ul>
+                                    @endif
 
                                     @if($offers->isNotEmpty())
                                         <fieldset class="mt-4 min-w-0 space-y-2">
@@ -198,7 +189,9 @@
                             </x-card-gradient>
                         @endforeach
                     </div>
+                    @endif
 
+                    @if($sortedPlans->isNotEmpty())
                     <x-slot name="footer">
                         <div x-on:click="$wire.checkout(selectedPlan, $wire.selectedOffers[selectedPlan] ?? '')">
                             <x-filament::button color="primary" size="xl" class="w-full text-base">
@@ -206,6 +199,7 @@
                             </x-filament::button>
                         </div>
                     </x-slot>
+                    @endif
                 </x-filament::section>
 
             </div>

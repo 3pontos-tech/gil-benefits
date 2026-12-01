@@ -20,10 +20,10 @@ use Symfony\Component\HttpFoundation\Response;
  * the point: an attacker probing the endpoint learns nothing about whether their
  * address is listed, their clock is off, or their key is wrong.
  *
- * This is a stronger contract than the other webhooks in this codebase — Barte and
- * Monday only compare a `?token=` query parameter, which proves the caller knew a
- * shared string but says nothing about the body. Here the signature covers the
- * payload, so it also proves nobody rewrote it in transit.
+ * This is a stronger contract than the Monday webhook, which only compares a
+ * `?token=` query parameter: that proves the caller knew a shared string but says
+ * nothing about the body. Here the signature covers the payload, so it also proves
+ * nobody rewrote it in transit.
  */
 final class ValidateChatxRequest
 {
