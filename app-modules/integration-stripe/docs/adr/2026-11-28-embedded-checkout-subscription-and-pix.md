@@ -92,12 +92,17 @@ of ours is sent for credits (only test mode skips Stripe's e-mail).
 
 **D9. A payment already taken is never replaced by a new one.** Between Stripe charging
 and the webhook arriving, a click on "Pagar" or "Gerar outro código" (a dropped connection,
-an old tab, a Pix paid right at the deadline) used to open a second subscription at the full
-price. Before opening a payment, the page asks Stripe where the open one stands: paid or
-being processed, it waits for the webhook; closed, it is dropped and the next one starts
-from scratch, coupon included. The adapter refuses on its own too, for the click that slips
-in between. "Gerar outro código" shows only when Stripe says nothing was paid. Credits
-follow the same rule.
+an old tab, another device, a Pix paid right at the deadline) used to open a second
+subscription at the full price. Before opening a payment, the page asks Stripe where the
+open one stands (a tab opened before the payment reads it from the session): paid or being
+processed, it waits for the webhook; closed, it is dropped and the next one starts from
+scratch, coupon included. Before creating a subscription, the adapter also asks about the
+billable's `pending` rows younger than 23 hours (Stripe expires an unpaid one after that),
+which covers a payment made on another device. The refusal is
+`PaymentAlreadyMadeException` (billing), carrying the reference of the paid payment: the
+page follows that one and waits, without reporting an error. "Gerar outro código" shows
+only when Stripe says nothing was paid. Credits follow the same rule for the payment the
+page knows; a second credit purchase from another device is a legitimate new order.
 
 **D10. Every create call carries an idempotency key.** The SDK retries network failures
 (two retries) with the same key, so a request Stripe accepted before the timeout is

@@ -14,6 +14,7 @@ use TresPontosTech\Billing\Core\Contracts\SupportsEmbeddedCheckout;
 use TresPontosTech\Billing\Core\DTOs\EmbeddedPayment;
 use TresPontosTech\Billing\Core\DTOs\PixPayer;
 use TresPontosTech\Billing\Core\Enums\EmbeddedPaymentStateEnum;
+use TresPontosTech\Billing\Core\Exceptions\PaymentAlreadyMadeException;
 use TresPontosTech\Company\Models\Company;
 
 /**
@@ -198,6 +199,10 @@ trait InteractsWithEmbeddedPayment
      * a new one would charge twice. A closed one is dropped, so the next one starts from
      * scratch (and reserves the coupon again). Without an answer from the gateway nothing
      * is opened.
+     *
+     * A tab opened before another one started the payment reads the reference from the
+     * session; a payment made on another device is refused by the gateway, and the page then
+     * waits for that one.
      */
     private function openPayment(): ?EmbeddedPayment
     {
@@ -206,6 +211,8 @@ trait InteractsWithEmbeddedPayment
 
             return null;
         }
+
+        $this->paymentReference ??= $this->sessionPaymentReference();
 
         try {
             if ($this->paymentReference !== null) {
@@ -224,6 +231,12 @@ trait InteractsWithEmbeddedPayment
             }
 
             $payment = $this->startPayment();
+        } catch (PaymentAlreadyMadeException $paymentAlreadyMade) {
+            $this->paymentReference = $paymentAlreadyMade->paymentReference;
+            session()->put($this->paymentSessionKey(), $paymentAlreadyMade->paymentReference);
+            $this->awaitingConfirmation = true;
+
+            return null;
         } catch (ValidationException|HttpExceptionInterface $exception) {
             throw $exception;
         } catch (Throwable $throwable) {
@@ -245,6 +258,13 @@ trait InteractsWithEmbeddedPayment
      */
     protected function deliveredElsewhere(): void {}
 
+    private function sessionPaymentReference(): ?string
+    {
+        $reference = session()->get($this->paymentSessionKey());
+
+        return is_string($reference) ? $reference : null;
+    }
+
     protected function taxIdRule(): string
     {
         return 'cpf';
@@ -256,9 +276,9 @@ trait InteractsWithEmbeddedPayment
      */
     protected function restoreOpenPayment(): void
     {
-        $reference = session()->get($this->paymentSessionKey());
+        $reference = $this->sessionPaymentReference();
 
-        if (! is_string($reference)) {
+        if ($reference === null) {
             return;
         }
 

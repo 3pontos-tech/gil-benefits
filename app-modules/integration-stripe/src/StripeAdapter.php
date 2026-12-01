@@ -32,6 +32,7 @@ use TresPontosTech\Billing\Core\Enums\EmbeddedPaymentStateEnum;
 use TresPontosTech\Billing\Core\Enums\SeatPricingTierEnum;
 use TresPontosTech\Billing\Core\Events\Customer\BillingCustomerRegistered;
 use TresPontosTech\Billing\Core\Events\Subscription\SubscriptionCreated;
+use TresPontosTech\Billing\Core\Exceptions\PaymentAlreadyMadeException;
 use TresPontosTech\Billing\Core\Models\BillingCustomer;
 use TresPontosTech\Billing\Core\Models\Price;
 use TresPontosTech\Billing\Core\Models\Subscriptions\Subscription;
@@ -59,6 +60,8 @@ use TresPontosTech\IntegrationStripe\Exceptions\StripeCheckoutException;
  */
 final readonly class StripeAdapter implements BillingContract, SupportsCheckoutDiscount, SupportsCreditPurchase, SupportsEmbeddedCheckout, SupportsEmbeddedCreditPurchase, SupportsLimitedDurationDiscount, SupportsSubscriptionCancellation
 {
+    private const int UNPAID_SUBSCRIPTION_LIFETIME_HOURS = 23;
+
     public function __construct(
         private StripeApi $api,
     ) {}
@@ -145,6 +148,8 @@ final readonly class StripeAdapter implements BillingContract, SupportsCheckoutD
         if ($openPayment instanceof EmbeddedPayment) {
             return $openPayment;
         }
+
+        $this->refuseWhenAnotherPaymentWasMade($billable);
 
         $fullAmountCents = $this->subscriptionAmountInCents($price, $data);
 
@@ -279,7 +284,7 @@ final readonly class StripeAdapter implements BillingContract, SupportsCheckoutD
 
             $state = $intent instanceof PaymentIntent ? $this->intentState($intent) : null;
 
-            throw_if($state === EmbeddedPaymentStateEnum::Processing, StripeCheckoutException::class, 'The credit payment is already made.');
+            throw_if($state === EmbeddedPaymentStateEnum::Processing, PaymentAlreadyMadeException::class, $openPaymentReference);
 
             if ($intent instanceof PaymentIntent && in_array($state, [EmbeddedPaymentStateEnum::Open, EmbeddedPaymentStateEnum::Failed], true)) {
                 return new EmbeddedPayment(reference: $intent->id, clientSecret: (string) $intent->client_secret, amountCents: $intent->amount);
@@ -356,11 +361,42 @@ final readonly class StripeAdapter implements BillingContract, SupportsCheckoutD
      */
     public function cancelSubscription(Company|User $billable): void
     {
+        $this->cancelCurrentSubscriptions($billable, except: null);
+    }
+
+    public function cancelSubscriptionsExcept(Company|User $billable, string $keptSubscriptionId): void
+    {
+        $this->cancelCurrentSubscriptions($billable, except: $keptSubscriptionId);
+    }
+
+    private function cancelCurrentSubscriptions(Company|User $billable, ?string $except): void
+    {
         $billable->subscriptions()
             ->current()
             ->pluck('stripe_id')
-            ->filter(fn (string $subscriptionId): bool => str_starts_with($subscriptionId, 'sub_'))
+            ->filter(fn (string $subscriptionId): bool => str_starts_with($subscriptionId, 'sub_') && $subscriptionId !== $except)
             ->each(fn (string $subscriptionId) => $this->api->cancelAtPeriodEnd($subscriptionId));
+    }
+
+    /**
+     * A payment made in another tab or on another device is unknown to this page; its row is
+     * still `pending` until the webhook arrives. Stripe expires an unpaid one after 23 hours,
+     * so only rows younger than that are asked about.
+     */
+    private function refuseWhenAnotherPaymentWasMade(Company|User $billable): void
+    {
+        $billable->subscriptions()
+            ->where('stripe_status', Subscription::STATUS_PENDING)
+            ->where('created_at', '>=', now()->subHours(self::UNPAID_SUBSCRIPTION_LIFETIME_HOURS))
+            ->pluck('stripe_id')
+            ->filter(fn (string $subscriptionId): bool => str_starts_with($subscriptionId, 'sub_'))
+            ->each(function (string $subscriptionId) use ($billable): void {
+                throw_if(
+                    $this->paymentState($billable, $subscriptionId) === EmbeddedPaymentStateEnum::Processing,
+                    PaymentAlreadyMadeException::class,
+                    $subscriptionId,
+                );
+            });
     }
 
     /**
@@ -406,7 +442,7 @@ final readonly class StripeAdapter implements BillingContract, SupportsCheckoutD
             return null;
         }
 
-        throw_if($row->stripe_status !== Subscription::STATUS_PENDING && $row->valid(), StripeCheckoutException::class, 'The subscription payment is already made.');
+        throw_if($row->stripe_status !== Subscription::STATUS_PENDING && $row->valid(), PaymentAlreadyMadeException::class, $reference);
 
         if ($row->stripe_status !== Subscription::STATUS_PENDING) {
             return null;
@@ -414,7 +450,7 @@ final readonly class StripeAdapter implements BillingContract, SupportsCheckoutD
 
         $subscription = $this->api->retrieveSubscriptionWithPayment($reference);
 
-        throw_if(in_array($subscription->status, ['active', 'trialing'], true), StripeCheckoutException::class, 'The subscription payment is already made.');
+        throw_if(in_array($subscription->status, ['active', 'trialing'], true), PaymentAlreadyMadeException::class, $reference);
 
         if ($subscription->status !== 'incomplete') {
             return null;

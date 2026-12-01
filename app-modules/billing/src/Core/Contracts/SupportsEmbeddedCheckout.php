@@ -11,6 +11,7 @@ use TresPontosTech\Billing\Core\DTOs\PaymentReceipt;
 use TresPontosTech\Billing\Core\DTOs\PixCharge;
 use TresPontosTech\Billing\Core\DTOs\PixPayer;
 use TresPontosTech\Billing\Core\Enums\EmbeddedPaymentStateEnum;
+use TresPontosTech\Billing\Core\Exceptions\PaymentAlreadyMadeException;
 use TresPontosTech\Company\Models\Company;
 
 /**
@@ -36,7 +37,11 @@ interface SupportsEmbeddedCheckout
     /**
      * Opens the subscription unpaid and returns what the browser needs to pay it. Given the
      * reference of a payment this page already opened, returns that one while it is still
-     * unpaid, so paying again or switching to Pix never opens a second subscription.
+     * unpaid, so paying again or switching to Pix never opens a second subscription. Refuses
+     * when a payment of the billable (this one or one opened elsewhere: another tab, another
+     * device) was already made and only the webhook is missing.
+     *
+     * @throws PaymentAlreadyMadeException
      */
     public function startSubscriptionPayment(Company|User $billable, CheckoutData $data, ?string $openPaymentReference = null): EmbeddedPayment;
 

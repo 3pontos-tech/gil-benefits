@@ -18,4 +18,11 @@ use TresPontosTech\Company\Models\Company;
 interface SupportsSubscriptionCancellation
 {
     public function cancelSubscription(Company|User $billable): void;
+
+    /**
+     * Cancels at the end of the paid period every current subscription of the billable but
+     * the one kept: a new purchase replaces the one that no longer gives access, instead of
+     * both being charged.
+     */
+    public function cancelSubscriptionsExcept(Company|User $billable, string $keptSubscriptionId): void;
 }

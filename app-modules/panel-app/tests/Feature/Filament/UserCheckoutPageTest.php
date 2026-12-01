@@ -268,6 +268,35 @@ it('waits instead of opening another subscription when the card was charged and 
     expect($this->api->createdSubscriptions)->toHaveCount(1);
 });
 
+it('waits instead of charging again from a tab opened before the payment', function (): void {
+    $oldTab = livewire(UserCheckoutPage::class);
+    livewire(UserCheckoutPage::class)->call('preparePayment');
+    $subscriptionId = $this->employee->subscriptions()->sole()->stripe_id;
+    $this->api->subscriptions[$subscriptionId]['status'] = 'active';
+
+    $oldTab->call('preparePayment')
+        ->assertSet('paymentReference', $subscriptionId)
+        ->assertSet('awaitingConfirmation', true)
+        ->assertHasNoErrors();
+
+    expect($this->api->createdSubscriptions)->toHaveCount(1);
+});
+
+it('waits for the payment made on another device instead of charging again', function (): void {
+    livewire(UserCheckoutPage::class)->call('preparePayment');
+    $subscriptionId = $this->employee->subscriptions()->sole()->stripe_id;
+    $this->api->paymentIntents['pi_' . $subscriptionId] = ['status' => 'processing'];
+    session()->flush();
+
+    livewire(UserCheckoutPage::class)
+        ->call('preparePayment')
+        ->assertSet('paymentReference', $subscriptionId)
+        ->assertSet('awaitingConfirmation', true)
+        ->assertHasNoErrors();
+
+    expect($this->api->createdSubscriptions)->toHaveCount(1);
+});
+
 it('opens nothing more once the webhook delivered the subscription', function (): void {
     $page = livewire(UserCheckoutPage::class);
     $page->call('preparePayment');
