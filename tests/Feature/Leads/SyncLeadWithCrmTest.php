@@ -44,7 +44,7 @@ function syncTestCrm(bool $configured, ?Throwable $failure = null): LeadCrm
 
         public function syncContact(LeadData $lead): string
         {
-            $this->calls++;
+            ++$this->calls;
 
             if ($this->failure instanceof Throwable) {
                 throw $this->failure;

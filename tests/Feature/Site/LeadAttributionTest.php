@@ -3,13 +3,14 @@
 declare(strict_types=1);
 
 use App\Support\Leads\LeadAttribution;
+use Illuminate\Contracts\Session\Session;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
 function requestWithAttribution(?array $stored): Request
 {
     $request = Request::create('/');
-    $request->setLaravelSession($session = resolve('session.store'));
+    $request->setLaravelSession($session = resolve(Session::class));
 
     if ($stored !== null) {
         $session->put(LeadAttribution::SESSION_KEY, $stored);

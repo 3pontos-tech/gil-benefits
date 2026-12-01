@@ -19,11 +19,6 @@ class StoreLeadRequest extends FormRequest
      */
     public const string HONEYPOT = 'website';
 
-    public function authorize(): bool
-    {
-        return true;
-    }
-
     /**
      * @return array<string, mixed>
      */

@@ -8,6 +8,7 @@ use App\Support\Leads\LeadCrm;
 use Illuminate\Support\ServiceProvider;
 use TresPontosTech\IntegrationClint\ClintClient;
 use TresPontosTech\IntegrationClint\ClintLeadCrm;
+use TresPontosTech\IntegrationClint\Console\Commands\CheckClintFields;
 
 class IntegrationClintServiceProvider extends ServiceProvider
 {
@@ -19,5 +20,10 @@ class IntegrationClintServiceProvider extends ServiceProvider
         $this->app->bind(LeadCrm::class, ClintLeadCrm::class);
     }
 
-    public function boot(): void {}
+    public function boot(): void
+    {
+        if ($this->app->runningInConsole()) {
+            $this->commands([CheckClintFields::class]);
+        }
+    }
 }

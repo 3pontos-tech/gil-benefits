@@ -51,14 +51,14 @@ final class SyncLeadWithCrm implements ShouldQueue
 
         try {
             $crm->syncContact($this->lead);
-        } catch (RequestException $exception) {
-            if (in_array($exception->response->status(), self::PERMANENT_STATUSES, true)) {
-                $this->fail($exception);
+        } catch (RequestException $requestException) {
+            if (in_array($requestException->response->status(), self::PERMANENT_STATUSES, true)) {
+                $this->fail($requestException);
 
                 return;
             }
 
-            throw $exception;
+            throw $requestException;
         }
     }
 
