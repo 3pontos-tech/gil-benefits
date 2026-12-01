@@ -4,7 +4,8 @@
 
     Os passos vêm de App\Support\Leads\LeadQuiz::steps(): perguntas de qualificação (541) e
     telefone com DDI separado (542). Ao concluir, o modal dispara `lead-capture:completed`
-    com as respostas; o envio ao Clint entra na story 544. Sem JavaScript o modal nem
+    com as respostas e a campanha da entrada (LeadAttribution, guardada na sessão no primeiro
+    toque); o envio ao Clint entra na story 544. Sem JavaScript o modal nem
     aparece (x-cloak) e o link original do botão segue valendo.
 
     O componente Alpine é registrado aqui, antes do @livewireScripts do layout, para que o
@@ -13,8 +14,9 @@
 @verbatim
 <script>
     document.addEventListener('alpine:init', () => {
-        Alpine.data('leadCapture', ({ steps, fallbackUrl }) => ({
+        Alpine.data('leadCapture', ({ steps, fallbackUrl, attribution }) => ({
             steps,
+            attribution,
             isOpen: false,
             index: 0,
             answers: {},
@@ -108,6 +110,7 @@
                     detail: {
                         answers,
                         phone,
+                        attribution: this.attribution,
                         destination: this.destination,
                         origin: this.origin,
                     },
@@ -180,6 +183,7 @@
     x-data="leadCapture({
         steps: @js(\App\Support\Leads\LeadQuiz::steps()),
         fallbackUrl: @js(config('services.whatsapp.url')),
+        attribution: @js(\App\Support\Leads\LeadAttribution::current(request())),
     })"
     x-on:lead-capture:open.window="open($event.detail)"
     x-on:keydown.escape.window="isOpen && close()"
