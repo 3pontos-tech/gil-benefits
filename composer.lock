@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "53e4094307820223fa579da8d0247ca3",
+    "content-hash": "51862feeedc8332637c8583dff4fb3ec",
     "packages": [
         {
             "name": "3pontos-tech/api",
@@ -205,7 +205,7 @@
             "dist": {
                 "type": "path",
                 "url": "app-modules/discounts",
-                "reference": "83442100fa490a8c956bfe6dc8caeec6666dbafc"
+                "reference": "0b20d2cc73f5444253c3325f96f7266b552b5f34"
             },
             "type": "library",
             "autoload": {
@@ -315,6 +315,39 @@
                 "proprietary"
             ],
             "description": "API assinada pela qual a Clau reserva o desconto da Flamma",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "3pontos-tech/integration-clint",
+            "version": "1.0",
+            "dist": {
+                "type": "path",
+                "url": "app-modules/integration-clint",
+                "reference": "0825316ba061420cfffef17a15562a78cb2a7011"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "TresPontosTech\\IntegrationClint\\Providers\\IntegrationClintServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "TresPontosTech\\IntegrationClint\\": "src/",
+                    "TresPontosTech\\IntegrationClint\\Tests\\": "tests/",
+                    "TresPontosTech\\IntegrationClint\\Database\\Factories\\": "database/factories/",
+                    "TresPontosTech\\IntegrationClint\\Database\\Seeders\\": "database/seeders/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "Integração com o CRM Clint: contato, deal e atividade dos leads do site",
             "transport-options": {
                 "symlink": true,
                 "relative": true
