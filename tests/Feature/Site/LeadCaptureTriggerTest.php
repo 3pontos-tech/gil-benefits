@@ -71,9 +71,11 @@ it('also marks the buttons that carry their own whatsapp message', function (): 
 
     preg_match_all('#<a\b[^>]*href="https://wa\.me/5511999999999\?text=[^"]*"[^>]*>#s', $html, $matches);
 
+    // O link de dentro do modal e os canais do widget de atendimento não são botões de contato do site.
     $buttons = array_filter(
         $matches[0],
-        fn (string $tag): bool => ! str_contains($tag, 'data-lead-capture-destination'),
+        fn (string $tag): bool => ! str_contains($tag, 'data-lead-capture-destination')
+            && ! str_contains($tag, 'data-whatsapp-channel'),
     );
 
     // Os quatro botões do link padrão e os dois da seção de planos, cada um com o seu texto.
@@ -81,5 +83,18 @@ it('also marks the buttons that carry their own whatsapp message', function (): 
 
     foreach ($buttons as $tag) {
         expect($tag)->toContain('data-lead-capture');
+    }
+});
+
+it('does not intercept any channel of the attendance widget', function (): void {
+    $html = $this->get(route('site.home'))->assertOk()->getContent();
+
+    preg_match_all('#<a\b[^>]*data-whatsapp-channel[^>]*>#s', $html, $channels);
+
+    // O widget leva direto ao WhatsApp: tanto o Suporte quanto o comercial.
+    expect($channels[0])->not->toBeEmpty();
+
+    foreach ($channels[0] as $tag) {
+        expect($tag)->not->toMatch('#data-lead-capture(?![-\w])#');
     }
 });
