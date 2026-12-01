@@ -15,7 +15,8 @@ use TresPontosTech\Billing\Core\Support\DiscountedAmount;
 final readonly class CheckoutDiscount
 {
     /**
-     * Piso de qualquer cobrança gerada. A Virtu aceita amountCents: 1 sem reclamar, então a guarda fica no adaptador e na oferta.
+     * Floor of any charge a discount can produce. Checked in the adapter and in the offer, so a
+     * discount never reaches the gateway as a charge below what it accepts.
      */
     public const int MINIMUM_CHARGE_IN_CENTS = 100;
 

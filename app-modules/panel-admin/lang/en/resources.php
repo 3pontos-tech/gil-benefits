@@ -156,6 +156,10 @@ return [
             'tax_ids_collected' => 'Tax IDs will be collected for this plan.',
             'tax_ids_not_collected' => 'Tax IDs will not be collected for this plan.',
         ],
+        'form' => [
+            'description' => 'Description',
+            'description_helper' => 'First line: the plan subtitle. Each following line becomes a benefit on the plan card of the subscription screen.',
+        ],
         'created_date' => 'Created Date',
         'last_modified_date' => 'Last Modified Date',
     ],
@@ -195,6 +199,7 @@ return [
             'billing_scheme_helper' => 'How the billing is calculated (per_unit, tiered, etc).',
             'tiers_mode_helper' => 'If billing is tiered, choose the mode (graduated, volume).',
             'unit_amount' => 'Unit Amount (cents)',
+            'unit_amount_read_only_tip' => 'The amount does not change here: the Stripe price is fixed, so the screen would show the new amount and the charge would keep the old one. To change it, run php artisan stripe:plan:create with the new amount. It creates a new price and retires this one, which keeps working for current subscribers.',
             'monthly_appointments' => 'Monthly Appointments',
             'monthly_appointments_helper' => 'How many appointments are included per month.',
             'audience' => 'Audience',
