@@ -32,6 +32,11 @@
             get path() {
                 return this.steps.filter((step) => !step.when || this.answers[step.when.key] === step.when.value);
             },
+            // Antes de a pessoa escolher o perfil, a barra já mostra o caminho mais longo (empresa),
+            // para não crescer um segmento depois do primeiro clique.
+            get progress() {
+                return this.answers.profile ? this.path : this.steps;
+            },
             get step() {
                 return this.path[Math.min(this.index, this.path.length - 1)];
             },
@@ -284,7 +289,7 @@
         >
 
         <div class="mb-6 flex gap-1" aria-hidden="true">
-            <template x-for="(item, position) in path" x-bind:key="item.key">
+            <template x-for="(item, position) in progress" x-bind:key="item.key">
                 <div
                     class="h-1 flex-1 transition-colors"
                     x-bind:class="done || position <= index ? 'bg-brand-primary' : 'bg-outline-light'"

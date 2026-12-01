@@ -50,3 +50,11 @@ it('ends on the whatsapp link and reports the completed lead', function (): void
         ->assertSee('Abrir conversa no WhatsApp')
         ->assertSee('lead-capture:completed', false);
 });
+
+it('shows the longest path in the progress bar until the profile is chosen', function (): void {
+    $this->get(route('site.home'))
+        ->assertOk()
+        ->assertSee('get progress()', false)
+        ->assertSee('this.answers.profile ? this.path : this.steps', false)
+        ->assertSee('in progress"', false);
+});
