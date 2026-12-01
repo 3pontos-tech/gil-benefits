@@ -37,6 +37,9 @@ use TresPontosTech\Credits\Enums\CreditOrderStatusEnum;
 #[UseFactory(CreditOrderFactory::class)]
 class CreditOrder extends Model
 {
+    /** Largest quantity a single purchase may ask for, on every purchase screen. */
+    public const int MAX_QUANTITY = 1000;
+
     /** @use HasFactory<CreditOrderFactory> */
     use HasFactory;
 

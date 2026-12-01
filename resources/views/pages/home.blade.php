@@ -220,7 +220,9 @@
         </div>
     </section>
 
-    <section id="momentos" class="relative mx-auto mt-24 max-w-[1800px] scroll-mt-28 px-5 sm:px-8 lg:mt-[383px] lg:px-[62px]">
+    <x-sections.home.plans />
+
+    <section id="momentos" class="relative mx-auto mt-24 max-w-[1800px] scroll-mt-28 px-5 sm:px-8 lg:mt-[560px] lg:px-[62px]">
         <svg class="pointer-events-none absolute -top-[498px] left-1/2 -z-10 -ml-[50vw] hidden h-[570px] w-screen lg:block"
              viewBox="0 0 1920 570" fill="none" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
             <path d="M1926 246.5H-6V0H69.5V92H151H334.616V166.999H393.603H1046.54V200.926H1489.79H1576.83H1670.43H1766.18V130.5H1846.5V50.5H1926V246.5Z"

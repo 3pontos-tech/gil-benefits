@@ -27,7 +27,6 @@ it('should be able to register a price', function (): void {
             'type' => 'one_time',
             'billing_scheme' => 'per_unit',
             'tiers_mode' => 'graduated',
-            'unit_amount_decimal' => 2,
             'monthly_appointments' => 1,
             'active' => true,
             'whatsapp_enabled' => false,
@@ -44,7 +43,6 @@ it('should be able to register a price', function (): void {
         'type' => 'one_time',
         'billing_scheme' => 'per_unit',
         'tiers_mode' => 'graduated',
-        'unit_amount_decimal' => 2,
         'monthly_appointments' => 1,
         'active' => true,
         'whatsapp_enabled' => false,
@@ -52,4 +50,15 @@ it('should be able to register a price', function (): void {
         'metadata' => '{"key":"value"}',
     ]);
 
+});
+
+it('keeps the amount of an existing price, since the Stripe price cannot change', function (): void {
+    $this->price->update(['unit_amount_decimal' => 20_400]);
+
+    livewire(EditPrice::class, ['record' => $this->price->getKey()])
+        ->fillForm(['unit_amount_decimal' => 19_900])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($this->price->refresh()->unit_amount_decimal)->toBe(20_400);
 });

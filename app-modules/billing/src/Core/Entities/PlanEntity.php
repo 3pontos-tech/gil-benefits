@@ -7,6 +7,7 @@ use InvalidArgumentException;
 use TresPontosTech\Billing\Core\Enums\BillingProviderEnum;
 use TresPontosTech\Billing\Core\Models\Plan;
 use TresPontosTech\Billing\Core\Models\Price;
+use TresPontosTech\Billing\Core\Support\PlanDescription;
 
 final readonly class PlanEntity
 {
@@ -24,6 +25,7 @@ final readonly class PlanEntity
         public bool $collectTaxIds,
         public bool $isMeteredPrice,
         public BillingProviderEnum $provider,
+        public string $description = '',
     ) {
         throw_if($this->slug === '', InvalidArgumentException::class, message: 'Type cannot be empty.');
 
@@ -36,6 +38,10 @@ final readonly class PlanEntity
         throw_if($this->trialDays !== false && $this->trialDays < 0, InvalidArgumentException::class, message: 'Trial days must be greater than 0.');
     }
 
+    /**
+     * Only active prices are sold: a price change retires the old row and keeps it for the
+     * subscriptions that still point at it, so the checkout must not pick it.
+     */
     public static function fromEloquent(Plan $plan): self
     {
         throw_if(
@@ -48,14 +54,28 @@ final readonly class PlanEntity
             name: $plan->name,
             slug: $plan->slug,
             productId: $plan->provider_product_id,
-            prices: $plan->prices->map(fn (Price $price): PriceEntity => PriceEntity::fromEloquent($price->toArray())),
+            prices: $plan->prices->where('active', true)->values()->map(fn (Price $price): PriceEntity => PriceEntity::fromEloquent($price->toArray())),
             trialDays: $plan->trial_days,
             hasGenericTrial: $plan->has_generic_trial,
             allowPromotionCodes: $plan->allow_promotion_codes,
             collectTaxIds: $plan->collect_tax_ids,
             isMeteredPrice: $plan->type->isMetered(),
-            provider: $plan->provider
+            provider: $plan->provider,
+            description: (string) $plan->description,
         );
+    }
+
+    public function summary(): string
+    {
+        return PlanDescription::fromText($this->description)->summary;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function benefits(): array
+    {
+        return PlanDescription::fromText($this->description)->benefits;
     }
 
     public static function default(): self
@@ -76,7 +96,7 @@ final readonly class PlanEntity
             allowPromotionCodes: false,
             collectTaxIds: false,
             isMeteredPrice: false,
-            provider: BillingProviderEnum::Barte
+            provider: BillingProviderEnum::checkoutCases()[0]
         );
     }
 }
