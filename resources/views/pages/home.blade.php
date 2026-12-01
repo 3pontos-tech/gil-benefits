@@ -364,6 +364,7 @@
             variant="flat"
             size="xl"
             :href="config('services.whatsapp.url')"
+            data-lead-capture
             target="_blank"
             rel="noopener noreferrer"
         >
@@ -417,6 +418,7 @@
                     variant="flat"
                     size="xl"
                     :href="config('services.whatsapp.url')"
+                    data-lead-capture
                     target="_blank"
                     rel="noopener noreferrer"
                 >
@@ -448,6 +450,7 @@
                 variant="flat"
                 size="xl"
                 :href="config('services.whatsapp.url')"
+                data-lead-capture
                 target="_blank"
                 rel="noopener noreferrer"
             >
@@ -513,6 +516,7 @@
                 variant="flat"
                 size="xl"
                 :href="config('services.whatsapp.url')"
+                data-lead-capture
                 target="_blank"
                 rel="noopener noreferrer"
             >

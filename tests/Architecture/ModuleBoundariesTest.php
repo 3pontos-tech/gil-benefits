@@ -25,6 +25,7 @@ $domain = [
 $integration = [
     'TresPontosTech\IntegrationBarte',
     'TresPontosTech\IntegrationClau',
+    'TresPontosTech\IntegrationClint',
     'TresPontosTech\IntegrationGoogleCalendar',
     'TresPontosTech\IntegrationHighlevel',
     'TresPontosTech\IntegrationMonday',

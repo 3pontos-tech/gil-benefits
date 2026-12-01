@@ -489,6 +489,7 @@
                     variant="flat"
                     size="xl-tight"
                     :href="config('services.whatsapp.url')"
+                    data-lead-capture
                     target="_blank"
                     rel="noopener noreferrer"
                 >

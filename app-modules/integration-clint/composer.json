@@ -1,0 +1,24 @@
+{
+	"name": "3pontos-tech/integration-clint",
+	"description": "Integração com o CRM Clint: contato, deal e atividade dos leads do site",
+	"type": "library",
+	"version": "1.0",
+	"license": "proprietary",
+	"require": {},
+	"autoload": {
+		"psr-4": {
+			"TresPontosTech\IntegrationClint\\": "src/",
+			"TresPontosTech\IntegrationClint\Tests\\": "tests/",
+			"TresPontosTech\IntegrationClint\Database\Factories\\": "database/factories/",
+			"TresPontosTech\IntegrationClint\Database\Seeders\\": "database/seeders/"
+		}
+	},
+	"minimum-stability": "stable",
+	"extra": {
+		"laravel": {
+			"providers": [
+				"TresPontosTech\IntegrationClint\Providers\IntegrationClintServiceProvider"
+			]
+		}
+	}
+}

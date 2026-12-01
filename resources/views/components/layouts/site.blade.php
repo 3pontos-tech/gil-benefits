@@ -33,7 +33,7 @@
     @endif
 
     {{-- Camada de movimento das três páginas (classes fm-*), mais o bundle do site. --}}
-    @vite(['resources/css/site.css', 'resources/js/flamma-motion.js'])
+    @vite(['resources/css/site.css', 'resources/js/flamma-motion.js', 'resources/js/lead-capture.js'])
 
     @livewireStyles
 
@@ -51,6 +51,8 @@
     @if (filled($supportArea))
         <x-support-whatsapp :area="$supportArea" />
     @endif
+
+    <x-lead-capture-modal />
 
     @livewireScripts
 </body>
