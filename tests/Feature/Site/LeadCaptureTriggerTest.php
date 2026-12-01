@@ -65,3 +65,21 @@ it('does not intercept links that are not WhatsApp contact buttons', function ()
     expect($destination)->not->toBeEmpty()
         ->and($destination[0])->not->toMatch('#data-lead-capture(?![-\w])#');
 });
+
+it('also marks the buttons that carry their own whatsapp message', function (): void {
+    $html = $this->get(route('site.home'))->assertOk()->getContent();
+
+    preg_match_all('#<a\b[^>]*href="https://wa\.me/5511999999999\?text=[^"]*"[^>]*>#s', $html, $matches);
+
+    $buttons = array_filter(
+        $matches[0],
+        fn (string $tag): bool => ! str_contains($tag, 'data-lead-capture-destination'),
+    );
+
+    // Os quatro botões do link padrão e os dois da seção de planos, cada um com o seu texto.
+    expect($buttons)->toHaveCount(6);
+
+    foreach ($buttons as $tag) {
+        expect($tag)->toContain('data-lead-capture');
+    }
+});

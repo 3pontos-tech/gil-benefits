@@ -13,23 +13,23 @@ it('should be an instance of PlanRepository', function (): void {
     expect($repository)->toBeInstanceOf(PlanRepository::class);
 });
 
-it('all() returns only barte plans', function (): void {
-    $bartePlan = Plan::factory()->active()->barte()->create();
-    Price::factory()->for($bartePlan, 'plan')->create();
+it('all() returns only plans sold through checkout', function (): void {
+    $stripePlan = Plan::factory()->active()->stripe()->create();
+    Price::factory()->for($stripePlan, 'plan')->create();
 
     Plan::factory()->active()->contractual()->create();
 
     $repository = new EloquentPlanRepository;
-    $plans = $repository->all();
+    $plans = collect($repository->all());
 
     expect($plans)->toHaveCount(1);
-    expect($plans[0])->toBeInstanceOf(PlanEntity::class);
-    expect($plans[0]->productId)->toBe($bartePlan->provider_product_id);
-})->skip();
+    expect($plans->first())->toBeInstanceOf(PlanEntity::class);
+    expect($plans->first()->productId)->toBe($stripePlan->provider_product_id);
+});
 
-it('getPlansFor() returns only barte plans', function (): void {
-    $bartePlan = Plan::factory()->active()->barte()->state(['type' => BillableTypeEnum::User])->create();
-    Price::factory()->for($bartePlan, 'plan')->create();
+it('getPlansFor() returns only plans sold through checkout', function (): void {
+    $stripePlan = Plan::factory()->active()->stripe()->state(['type' => BillableTypeEnum::User])->create();
+    Price::factory()->for($stripePlan, 'plan')->create();
 
     Plan::factory()->active()->contractual()->state(['type' => BillableTypeEnum::User])->create();
 
@@ -37,23 +37,29 @@ it('getPlansFor() returns only barte plans', function (): void {
     $plans = $repository->getPlansFor('user');
 
     expect($plans)->toHaveCount(1);
-    expect($plans->first()->productId)->toBe($bartePlan->provider_product_id);
-})->skip();
+    expect($plans->first()->productId)->toBe($stripePlan->provider_product_id);
+});
 
-it('all() preserves plans with the same slug across active providers', function (): void {
+it('all() leaves out a retired provider plan that reuses an active slug', function (): void {
     $stripePlan = Plan::factory()->active()->stripe()->state(['slug' => 'pro'])->create();
     Price::factory()->for($stripePlan, 'plan')->create();
 
     $bartePlan = Plan::factory()->active()->barte()->state(['slug' => 'pro'])->create();
     Price::factory()->for($bartePlan, 'plan')->create();
 
-    $repository = new EloquentPlanRepository;
-    $plans = collect($repository->all());
+    $plans = collect((new EloquentPlanRepository)->all());
 
-    expect($plans)->toHaveCount(2);
-    expect($plans->pluck('productId'))
-        ->toContain($stripePlan->provider_product_id)
-        ->toContain($bartePlan->provider_product_id);
+    expect($plans->pluck('productId')->all())->toBe([$stripePlan->provider_product_id]);
+});
+
+it('offers only the active price after a price change', function (): void {
+    $plan = Plan::factory()->active()->stripe()->create();
+    Price::factory()->for($plan, 'plan')->inactive()->create(['provider_price_id' => 'price_old']);
+    Price::factory()->for($plan, 'plan')->create(['provider_price_id' => 'price_new']);
+
+    $plans = collect((new EloquentPlanRepository)->all());
+
+    expect($plans->sole()->prices->pluck('priceId')->all())->toBe(['price_new']);
 });
 
 it('getActiveTenantPlan() returns only stripe plan', function (): void {
@@ -67,4 +73,40 @@ it('getActiveTenantPlan() returns only stripe plan', function (): void {
 
     expect($plan)->toBeInstanceOf(PlanEntity::class);
     expect($plan->productId)->toBe($stripePlan->provider_product_id);
+});
+
+it('reads the subtitle from the first description line and a benefit from each line after it', function (): void {
+    $plan = Plan::factory()->active()->stripe()->create([
+        'slug' => 'para-voce',
+        'description' => "Cuidado financeiro no seu ritmo, com suporte de um especialista\nAtendimento individual com planejador financeiro\n\n  Relatórios personalizados  \nConteúdos e Trilhas\nAcesso ao Canal de Produtos",
+    ]);
+    Price::factory()->for($plan, 'plan')->create();
+
+    $entity = (new EloquentPlanRepository)->get('para-voce');
+
+    expect($entity->summary())->toBe('Cuidado financeiro no seu ritmo, com suporte de um especialista')
+        ->and($entity->benefits())->toBe([
+            'Atendimento individual com planejador financeiro',
+            'Relatórios personalizados',
+            'Conteúdos e Trilhas',
+            'Acesso ao Canal de Produtos',
+        ]);
+});
+
+it('leaves out of the sale a plan whose prices were all switched off', function (): void {
+    $plan = Plan::factory()->active()->stripe()->create(['type' => BillableTypeEnum::User]);
+    Price::factory()->for($plan, 'plan')->standalone()->inactive()->create();
+
+    expect((new EloquentPlanRepository)->getCheckoutPlansFor('user'))->toBeEmpty();
+});
+
+it('sells to people only the plans with a full price', function (): void {
+    $fullPrice = Plan::factory()->active()->stripe()->create(['type' => BillableTypeEnum::User, 'slug' => 'para-voce']);
+    Price::factory()->for($fullPrice, 'plan')->standalone()->create();
+    Price::factory()->for($fullPrice, 'plan')->create();
+
+    $subsidizedOnly = Plan::factory()->active()->stripe()->create(['type' => BillableTypeEnum::User, 'slug' => 'somente-subsidiado']);
+    Price::factory()->for($subsidizedOnly, 'plan')->create();
+
+    expect((new EloquentPlanRepository)->getPlansOnSaleToPeople()->pluck('slug')->all())->toBe(['para-voce']);
 });
