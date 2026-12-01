@@ -7,17 +7,17 @@
 	"require": {},
 	"autoload": {
 		"psr-4": {
-			"TresPontosTech\IntegrationClint\\": "src/",
-			"TresPontosTech\IntegrationClint\Tests\\": "tests/",
-			"TresPontosTech\IntegrationClint\Database\Factories\\": "database/factories/",
-			"TresPontosTech\IntegrationClint\Database\Seeders\\": "database/seeders/"
+			"TresPontosTech\\IntegrationClint\\": "src/",
+			"TresPontosTech\\IntegrationClint\\Tests\\": "tests/",
+			"TresPontosTech\\IntegrationClint\\Database\\Factories\\": "database/factories/",
+			"TresPontosTech\\IntegrationClint\\Database\\Seeders\\": "database/seeders/"
 		}
 	},
 	"minimum-stability": "stable",
 	"extra": {
 		"laravel": {
 			"providers": [
-				"TresPontosTech\IntegrationClint\Providers\IntegrationClintServiceProvider"
+				"TresPontosTech\\IntegrationClint\\Providers\\IntegrationClintServiceProvider"
 			]
 		}
 	}
