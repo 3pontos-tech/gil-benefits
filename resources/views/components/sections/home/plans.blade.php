@@ -117,7 +117,7 @@
                 <div class="absolute -bottom-3 -left-3 h-[86px] w-[141px] bg-linear-to-br from-[#f1785a] via-brand-primary to-[#ff7b33] lg:-left-4 lg:bottom-[-16px] lg:h-[196px] lg:w-[290px]" aria-hidden="true"></div>
                 <img src="{{ asset('img/home/planos-empresa.webp') }}"
                      alt="Time trabalhando lado a lado em um escritório"
-                     width="1001" height="675" loading="lazy"
+                     width="1527" height="1030" loading="lazy"
                      class="relative h-full w-full rounded object-cover">
                 <p class="absolute bottom-2 right-2.5 flex flex-col gap-0.5 bg-white/95 px-[13px] py-2 shadow-[0_14px_34px_rgba(16,16,30,0.1)] backdrop-blur-sm lg:bottom-3.5 lg:right-3.5">
                     <span class="text-sm font-bold leading-tight text-high lg:text-[15px]">Até 1h por mês</span>
@@ -166,7 +166,7 @@
                 <div class="absolute -bottom-3 -left-3 h-[86px] w-[141px] bg-linear-to-br from-brand-primary to-[#ff803c] lg:-left-4 lg:bottom-[-16px] lg:h-[196px] lg:w-[290px]" aria-hidden="true"></div>
                 <img src="{{ asset('img/home/planos-pessoa.webp') }}"
                      alt="Mulher analisando um relatório financeiro na mesa de trabalho"
-                     width="1001" height="675" loading="lazy"
+                     width="1527" height="1030" loading="lazy"
                      class="relative h-full w-full rounded object-cover">
                 <p class="absolute bottom-2 right-2.5 flex flex-col gap-0.5 bg-white/95 px-[13px] py-2 shadow-[0_14px_34px_rgba(16,16,30,0.1)] backdrop-blur-sm lg:bottom-3.5 lg:right-3.5">
                     <span class="text-sm font-bold leading-tight text-high lg:text-[15px]">No seu ritmo</span>
