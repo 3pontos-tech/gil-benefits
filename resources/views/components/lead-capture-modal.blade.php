@@ -1,23 +1,186 @@
 {{--
     Modal de captura aberto por qualquer link marcado com data-lead-capture (os botões
     que levam ao WhatsApp). A interceptação fica centralizada em resources/js/lead-capture.js.
-    Os passos do fluxo entram nas stories 541 e 542; enquanto isso o modal oferece
-    o link original, para ninguém ficar sem saída.
+
+    Os passos vêm de App\Support\Leads\LeadQuiz::steps(): perguntas de qualificação (541) e
+    telefone com DDI separado (542). Ao concluir, o modal dispara `lead-capture:completed`
+    com as respostas; o envio ao Clint entra na story 544. Sem JavaScript o modal nem
+    aparece (x-cloak) e o link original do botão segue valendo.
+
+    O componente Alpine é registrado aqui, antes do @livewireScripts do layout, para que o
+    listener de alpine:init já exista quando o Alpine do Livewire iniciar.
 --}}
+@verbatim
+<script>
+    document.addEventListener('alpine:init', () => {
+        Alpine.data('leadCapture', ({ steps, fallbackUrl }) => ({
+            steps,
+            isOpen: false,
+            index: 0,
+            answers: {},
+            value: '',
+            error: '',
+            done: false,
+            destination: fallbackUrl,
+            origin: { label: null, page: null },
+
+            get path() {
+                return this.steps.filter((step) => !step.when || this.answers[step.when.key] === step.when.value);
+            },
+            get step() {
+                return this.path[Math.min(this.index, this.path.length - 1)];
+            },
+            get isChoice() {
+                return this.step.type === 'choice';
+            },
+            get isPhone() {
+                return this.step.type === 'tel';
+            },
+            get firstName() {
+                return (this.answers.name || '').split(' ')[0];
+            },
+
+            open(detail) {
+                this.destination = detail.destination || this.destination;
+                this.origin = { label: detail.label ?? null, page: detail.page ?? null };
+                this.index = 0;
+                this.answers = {};
+                this.value = '';
+                this.error = '';
+                this.done = false;
+                this.isOpen = true;
+            },
+            close() {
+                this.isOpen = false;
+            },
+
+            choose(option) {
+                this.answers[this.step.key] = option.value;
+                this.advance();
+            },
+            submit() {
+                const value = this.value.trim();
+                const message = this.validate(this.step, value);
+
+                if (message) {
+                    this.error = message;
+
+                    return;
+                }
+
+                this.answers[this.step.key] = this.isPhone ? this.normalizePhone(value).phone : value;
+                this.advance();
+            },
+            advance() {
+                this.error = '';
+
+                if (this.index >= this.path.length - 1) {
+                    this.finish();
+
+                    return;
+                }
+
+                this.index++;
+                this.value = this.isChoice ? '' : this.displayValue(this.answers[this.step.key] ?? '');
+                this.$nextTick(() => this.$refs.field?.focus());
+            },
+            back() {
+                if (this.index === 0) {
+                    return;
+                }
+
+                this.index--;
+                this.error = '';
+                this.value = this.isChoice ? '' : this.displayValue(this.answers[this.step.key] ?? '');
+                this.$nextTick(() => this.$refs.field?.focus());
+            },
+            finish() {
+                this.done = true;
+
+                const phone = this.normalizePhone(this.answers.phone);
+                const answers = {};
+
+                this.path.forEach((step) => {
+                    answers[step.key] = this.answers[step.key];
+                });
+
+                window.dispatchEvent(new CustomEvent('lead-capture:completed', {
+                    detail: {
+                        answers,
+                        phone,
+                        destination: this.destination,
+                        origin: this.origin,
+                    },
+                }));
+            },
+
+            validate(step, value) {
+                if (step.type === 'text' && value.length < 2) {
+                    return 'Digite seu nome.';
+                }
+
+                if (step.type === 'email' && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)) {
+                    return 'Digite um e-mail válido, como nome@empresa.com.';
+                }
+
+                if (step.type === 'tel' && !this.normalizePhone(value)) {
+                    return 'Digite o DDD e o número, como (11) 91234-5678.';
+                }
+
+                return '';
+            },
+
+            // Mesmas regras de App\Support\Leads\BrazilianPhone::normalize().
+            normalizePhone(raw) {
+                let digits = String(raw ?? '').replace(/\D/g, '');
+
+                if ((digits.length === 12 || digits.length === 13) && digits.startsWith('55')) {
+                    digits = digits.slice(2);
+                }
+
+                if (digits.length < 10 || digits.length > 11 || !/^[1-9][1-9]/.test(digits)) {
+                    return null;
+                }
+
+                if (digits.length === 11 && digits[2] !== '9') {
+                    return null;
+                }
+
+                return { ddi: '55', phone: digits };
+            },
+            maskPhone(raw) {
+                const digits = String(raw).replace(/\D/g, '').slice(0, 11);
+
+                if (digits.length > 7) {
+                    return '(' + digits.slice(0, 2) + ') ' + digits.slice(2, 7) + '-' + digits.slice(7);
+                }
+
+                if (digits.length > 2) {
+                    return '(' + digits.slice(0, 2) + ') ' + digits.slice(2);
+                }
+
+                return digits;
+            },
+            displayValue(stored) {
+                return this.isPhone ? this.maskPhone(stored) : stored;
+            },
+            onInput() {
+                this.error = '';
+
+                if (this.isPhone) {
+                    this.value = this.maskPhone(this.value);
+                }
+            },
+        }));
+    });
+</script>
+@endverbatim
+
 <div
-    x-data="{
-        isOpen: false,
-        destination: @js(config('services.whatsapp.url')),
-        origin: { label: null, page: null },
-        open(detail) {
-            this.destination = detail.destination || this.destination;
-            this.origin = { label: detail.label ?? null, page: detail.page ?? null };
-            this.isOpen = true;
-        },
-        close() {
-            this.isOpen = false;
-        },
-    }"
+    x-data="leadCapture({
+        steps: @js(\App\Support\Leads\LeadQuiz::steps()),
+        fallbackUrl: @js(config('services.whatsapp.url')),
+    })"
     x-on:lead-capture:open.window="open($event.detail)"
     x-on:keydown.escape.window="isOpen && close()"
     x-show="isOpen"
@@ -46,32 +209,99 @@
         role="dialog"
         aria-modal="true"
         aria-labelledby="lead-capture-title"
-        class="relative max-h-[calc(100dvh-2rem)] w-full max-w-[420px] overflow-y-auto overscroll-contain bg-white px-6 py-8 text-left text-dark shadow-xl"
+        class="relative max-h-[calc(100dvh-2rem)] w-full max-w-[440px] overflow-y-auto overscroll-contain bg-white px-5 pt-10 pb-6 text-left text-dark shadow-xl sm:px-8 sm:pb-7"
     >
         <button
             type="button"
             x-on:click="close()"
             aria-label="Fechar"
-            class="absolute top-3 right-3 flex size-8 cursor-pointer items-center justify-center text-medium transition-colors hover:text-dark"
+            class="absolute top-1 right-1 flex size-11 cursor-pointer items-center justify-center text-medium transition-colors hover:text-dark focus-visible:outline-2 focus-visible:outline-brand-primary"
         >
-            <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
             </svg>
         </button>
 
-        <h2 id="lead-capture-title" class="text-2xl leading-[1.5] font-bold">
-            Fale com o time da Flamma
-        </h2>
+        <div class="mb-6 flex gap-1" aria-hidden="true">
+            <template x-for="(item, position) in path" x-bind:key="item.key">
+                <div
+                    class="h-1 flex-1 transition-colors"
+                    x-bind:class="done || position <= index ? 'bg-brand-primary' : 'bg-outline-light'"
+                ></div>
+            </template>
+        </div>
 
-        <div data-lead-capture-steps class="mt-4">
-            <p class="text-base text-medium">
-                Em instantes você poderá responder algumas perguntas rápidas antes de abrir a conversa.
-            </p>
+        <div x-show="!done" data-lead-capture-steps>
+            <h2 id="lead-capture-title" class="mb-2 text-2xl leading-[1.3] font-bold" x-text="step.question"></h2>
+            <p class="mb-5 text-base leading-[1.5] text-medium" x-text="step.hint"></p>
+
+            <div x-show="isChoice" class="flex flex-col gap-3">
+                <template x-for="option in (step.options ?? [])" x-bind:key="option.value">
+                    <button
+                        type="button"
+                        x-on:click="choose(option)"
+                        class="min-h-[52px] cursor-pointer border border-outline-medium bg-white px-4 py-3 text-left text-base transition-colors hover:border-brand-primary focus-visible:outline-2 focus-visible:outline-brand-primary"
+                        x-text="option.label"
+                    ></button>
+                </template>
+            </div>
+
+            <form x-show="!isChoice" x-on:submit.prevent="submit()" novalidate>
+                <label for="lead-capture-field" class="mb-1.5 block text-sm font-medium" x-text="step.label"></label>
+
+                <div class="flex gap-2">
+                    <input
+                        x-show="isPhone"
+                        type="text"
+                        value="+55"
+                        readonly
+                        aria-label="DDI"
+                        tabindex="-1"
+                        class="h-[52px] w-[72px] shrink-0 border border-outline-medium bg-icon-light px-3 text-base text-dark"
+                    >
+
+                    <input
+                        id="lead-capture-field"
+                        x-ref="field"
+                        x-model="value"
+                        x-on:input="onInput()"
+                        x-bind:type="step.type === 'tel' ? 'tel' : step.type"
+                        x-bind:inputmode="isPhone ? 'numeric' : (step.type === 'email' ? 'email' : 'text')"
+                        x-bind:autocomplete="isPhone ? 'tel-national' : (step.type === 'email' ? 'email' : 'given-name')"
+                        x-bind:placeholder="step.placeholder"
+                        x-bind:aria-invalid="error !== ''"
+                        aria-describedby="lead-capture-error"
+                        class="h-[52px] min-w-0 flex-1 border border-outline-medium bg-white px-3 text-base text-dark placeholder:text-low focus:border-brand-primary focus:outline-2 focus:outline-brand-primary aria-invalid:border-red-800"
+                    >
+                </div>
+
+                <p id="lead-capture-error" role="alert" class="mt-2 min-h-[22px] text-sm leading-[1.5] text-red-800" x-text="error"></p>
+
+                <x-button type="submit" variant="flat" size="xl" block class="mt-2">
+                    <span x-text="index >= path.length - 1 ? 'Concluir' : 'Continuar'"></span>
+                </x-button>
+            </form>
+
+            <button
+                type="button"
+                x-show="index > 0"
+                x-on:click="back()"
+                class="mt-4 cursor-pointer py-3 text-sm text-medium transition-colors hover:text-dark focus-visible:outline-2 focus-visible:outline-brand-primary"
+            >
+                ← Voltar
+            </button>
+        </div>
+
+        <div x-show="done" data-lead-capture-done>
+            <h2 class="mb-2 text-2xl leading-[1.3] font-bold">
+                Tudo certo<span x-show="firstName">, <span x-text="firstName"></span></span>!
+            </h2>
+            <p class="mb-5 text-base leading-[1.5] text-medium">Já avisamos o time. Agora é só abrir a conversa.</p>
 
             <x-button
-                class="mt-6 w-full!"
                 variant="flat"
                 size="xl"
+                block
                 :href="config('services.whatsapp.url')"
                 x-bind:href="destination"
                 data-lead-capture-destination
