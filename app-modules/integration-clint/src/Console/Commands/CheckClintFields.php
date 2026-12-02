@@ -4,16 +4,11 @@ declare(strict_types=1);
 
 namespace TresPontosTech\IntegrationClint\Console\Commands;
 
-use App\Support\Leads\LeadAttribution;
 use Illuminate\Console\Command;
 use Illuminate\Http\Client\RequestException;
 use TresPontosTech\IntegrationClint\ClintClient;
+use TresPontosTech\Leads\Support\LeadAttribution;
 
-/**
- * O Clint descarta em silêncio um campo que não existe na conta, então um mapeamento errado
- * não dá erro: o dado só some. Este comando compara o mapeamento com os campos reais de
- * contato (GET /v1/account/fields) e falha quando falta algum.
- */
 class CheckClintFields extends Command
 {
     protected $signature = 'clint:check-fields';
@@ -23,7 +18,7 @@ class CheckClintFields extends Command
     public function handle(ClintClient $client): int
     {
         if (! $client->isConfigured()) {
-            $this->components->error('O Clint não está configurado (CLINT_API_TOKEN, CLINT_ORIGIN_ID e CLINT_STAGE_ID).');
+            $this->components->error('O Clint não está configurado (CLINT_API_TOKEN).');
 
             return self::FAILURE;
         }

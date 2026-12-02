@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace TresPontosTech\IntegrationClint\Providers;
 
-use App\Support\Leads\LeadCrm;
 use Illuminate\Support\ServiceProvider;
 use TresPontosTech\IntegrationClint\ClintClient;
 use TresPontosTech\IntegrationClint\ClintLeadCrm;
 use TresPontosTech\IntegrationClint\Console\Commands\CheckClintFields;
+use TresPontosTech\Leads\Contracts\LeadCrm;
 
 class IntegrationClintServiceProvider extends ServiceProvider
 {
