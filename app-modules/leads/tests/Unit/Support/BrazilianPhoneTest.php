@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Support\Leads\BrazilianPhone;
+use TresPontosTech\Leads\Support\BrazilianPhone;
 
 it('splits a valid number into ddi and phone with only digits', function (string $input, string $phone): void {
     expect(BrazilianPhone::normalize($input))->toBe(['ddi' => '55', 'phone' => $phone]);

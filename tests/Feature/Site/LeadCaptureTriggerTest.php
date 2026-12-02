@@ -14,7 +14,6 @@ it('marks every WhatsApp contact button with the capture trigger', function (str
 
     preg_match_all('#<a\b[^>]*href="https://wa\.me/5511999999999\?text=Flamma"[^>]*>#s', $html, $matches);
 
-    // O link de dentro do modal é o destino final: ele não pode abrir o próprio modal.
     $buttons = array_values(array_filter(
         $matches[0],
         fn (string $tag): bool => ! str_contains($tag, 'data-lead-capture-destination'),
@@ -59,7 +58,6 @@ it('does not intercept links that are not WhatsApp contact buttons', function ()
         expect($tag)->toContain('https://wa.me/5511999999999');
     }
 
-    // O botão de dentro do modal segue o link: se fosse interceptado, o modal abriria a si mesmo.
     preg_match('#<a\b[^>]*data-lead-capture-destination[^>]*>#s', $html, $destination);
 
     expect($destination)->not->toBeEmpty()
@@ -71,14 +69,12 @@ it('also marks the buttons that carry their own whatsapp message', function (): 
 
     preg_match_all('#<a\b[^>]*href="https://wa\.me/5511999999999\?text=[^"]*"[^>]*>#s', $html, $matches);
 
-    // O link de dentro do modal e os canais do widget de atendimento não são botões de contato do site.
     $buttons = array_filter(
         $matches[0],
         fn (string $tag): bool => ! str_contains($tag, 'data-lead-capture-destination')
             && ! str_contains($tag, 'data-whatsapp-channel'),
     );
 
-    // Os quatro botões do link padrão e os dois da seção de planos, cada um com o seu texto.
     expect($buttons)->toHaveCount(6);
 
     foreach ($buttons as $tag) {
@@ -91,7 +87,6 @@ it('does not intercept any channel of the attendance widget', function (): void 
 
     preg_match_all('#<a\b[^>]*data-whatsapp-channel[^>]*>#s', $html, $channels);
 
-    // O widget leva direto ao WhatsApp: tanto o Suporte quanto o comercial.
     expect($channels[0])->not->toBeEmpty();
 
     foreach ($channels[0] as $tag) {

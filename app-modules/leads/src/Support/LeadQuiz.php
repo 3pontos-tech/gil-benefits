@@ -2,19 +2,14 @@
 
 declare(strict_types=1);
 
-namespace App\Support\Leads;
+namespace TresPontosTech\Leads\Support;
 
-/**
- * Passos do modal de captura em um lugar só: o front monta o fluxo a partir daqui e
- * o envio ao CRM usa as mesmas keys e labels. O passo com `when` só aparece quando a
- * resposta de outro passo bate (o tamanho do time é só para empresa).
- */
+use TresPontosTech\Leads\Enums\ContactWindowEnum;
+use TresPontosTech\Leads\Enums\LeadProfileEnum;
+use TresPontosTech\Leads\Enums\TeamSizeEnum;
+
 final class LeadQuiz
 {
-    public const string PROFILE_COMPANY = 'company';
-
-    public const string PROFILE_COLLABORATOR = 'collaborator';
-
     /**
      * @return list<array{
      *     key: string,
@@ -36,10 +31,7 @@ final class LeadQuiz
                 'label' => 'Perfil',
                 'question' => 'Olá! Você está falando como quem?',
                 'hint' => 'Assim o consultor já sabe como te atender.',
-                'options' => [
-                    ['value' => self::PROFILE_COMPANY, 'label' => 'RH ou gestor de uma empresa'],
-                    ['value' => self::PROFILE_COLLABORATOR, 'label' => 'Colaborador, quero indicar minha empresa'],
-                ],
+                'options' => self::options(LeadProfileEnum::cases()),
             ],
             [
                 'key' => 'team_size',
@@ -47,14 +39,8 @@ final class LeadQuiz
                 'label' => 'Tamanho do time',
                 'question' => 'Quantas pessoas tem o time?',
                 'hint' => 'Isso nos ajuda a preparar a proposta.',
-                'options' => [
-                    ['value' => '5-15', 'label' => 'De 5 a 15 pessoas'],
-                    ['value' => '16-30', 'label' => 'De 16 a 30 pessoas'],
-                    ['value' => '31-70', 'label' => 'De 31 a 70 pessoas'],
-                    ['value' => '71-150', 'label' => 'De 71 a 150 pessoas'],
-                    ['value' => '150+', 'label' => 'Mais de 150 pessoas'],
-                ],
-                'when' => ['key' => 'profile', 'value' => self::PROFILE_COMPANY],
+                'options' => self::options(TeamSizeEnum::cases()),
+                'when' => ['key' => 'profile', 'value' => LeadProfileEnum::Company->value],
             ],
             [
                 'key' => 'contact_window',
@@ -62,11 +48,7 @@ final class LeadQuiz
                 'label' => 'Melhor momento para contato',
                 'question' => 'Qual o melhor momento para falarmos?',
                 'hint' => 'Usamos isso para marcar o primeiro contato.',
-                'options' => [
-                    ['value' => 'morning', 'label' => 'Manhã'],
-                    ['value' => 'afternoon', 'label' => 'Tarde'],
-                    ['value' => 'evening', 'label' => 'Noite'],
-                ],
+                'options' => self::options(ContactWindowEnum::cases()),
             ],
             [
                 'key' => 'name',
@@ -96,8 +78,6 @@ final class LeadQuiz
     }
 
     /**
-     * Passos que a pessoa de fato percorre, dadas as respostas até aqui.
-     *
      * @param  array<string, string>  $answers
      * @return list<array<string, mixed>>
      */
@@ -108,5 +88,33 @@ final class LeadQuiz
             fn (array $step): bool => ! isset($step['when'])
                 || ($answers[$step['when']['key']] ?? null) === $step['when']['value'],
         ));
+    }
+
+    /**
+     * @return array<string, list<string>>
+     */
+    public static function choiceValues(): array
+    {
+        $values = [];
+
+        foreach (self::steps() as $step) {
+            if (isset($step['options'])) {
+                $values[$step['key']] = array_column($step['options'], 'value');
+            }
+        }
+
+        return $values;
+    }
+
+    /**
+     * @param  list<LeadProfileEnum|TeamSizeEnum|ContactWindowEnum>  $cases
+     * @return list<array{value: string, label: string}>
+     */
+    private static function options(array $cases): array
+    {
+        return array_map(
+            fn (LeadProfileEnum|TeamSizeEnum|ContactWindowEnum $case): array => ['value' => $case->value, 'label' => $case->getLabel()],
+            $cases,
+        );
     }
 }

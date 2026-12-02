@@ -12,6 +12,7 @@ use TresPontosTech\Appointments\Mail\AppointmentScheduledMail;
 use TresPontosTech\Appointments\Models\Appointment;
 use TresPontosTech\Consultants\Mail\DocumentSharedMail;
 use TresPontosTech\Consultants\Models\Document;
+use TresPontosTech\Leads\Http\Middleware\CaptureLeadAttribution;
 use TresPontosTech\User\Mail\WelcomeUserMail;
 
 /*
@@ -24,10 +25,12 @@ use TresPontosTech\User\Mail\WelcomeUserMail;
 | customizadas livremente. O painel guest segue servindo o /help-center.
 |
 */
-Route::view('/', 'pages.home')->name('site.home');
-Route::view('/para-empresas', 'pages.companies')->name('site.companies');
-Route::view('/colaborador', 'pages.collaborator')->name('site.collaborator');
-Route::view('/privacidade', 'pages.privacy')->name('site.privacy');
+Route::middleware(CaptureLeadAttribution::class)->group(function (): void {
+    Route::view('/', 'pages.home')->name('site.home');
+    Route::view('/para-empresas', 'pages.companies')->name('site.companies');
+    Route::view('/colaborador', 'pages.collaborator')->name('site.collaborator');
+    Route::view('/privacidade', 'pages.privacy')->name('site.privacy');
+});
 
 Route::get('/midia/hero/{rendition}', RedirectToHeroVideo::class)
     ->whereIn('rendition', array_keys(config()->array('services.hero_video.renditions')))
