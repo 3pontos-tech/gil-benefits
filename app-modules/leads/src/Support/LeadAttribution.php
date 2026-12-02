@@ -2,27 +2,15 @@
 
 declare(strict_types=1);
 
-namespace App\Support\Leads;
+namespace TresPontosTech\Leads\Support;
 
 use Illuminate\Http\Request;
 
-/**
- * Origem de campanha que acompanha o lead. Fica na sessão, por primeiro toque: a primeira
- * requisição da sessão que traz algum dos oito parâmetros vence e a navegação seguinte,
- * com ou sem parâmetro, nunca sobrescreve. Quem chega sem campanha vira origem direta,
- * com valor explícito.
- *
- * Isto é separado do cookie de cadastro (StoreSignupAttribution): aquele vale 30 dias e só
- * guarda as UTMs para o registro do usuário; este serve ao lead do modal.
- */
 final class LeadAttribution
 {
     public const string SESSION_KEY = 'lead_attribution';
 
     /**
-     * Allowlist estrita: nada além destes oito chega à sessão, para não guardar
-     * identificador pessoal que alguém ponha na URL.
-     *
      * @var list<string>
      */
     public const array PARAMETERS = [
@@ -40,15 +28,9 @@ final class LeadAttribution
 
     public const string DIRECT_MEDIUM = 'none';
 
-    /**
-     * Valores maiores que isto são lixo, não campanha: são descartados, nunca truncados
-     * (um gclid cortado deixa de casar com o clique no Google Ads).
-     */
     public const int MAX_LENGTH = 512;
 
     /**
-     * Os parâmetros permitidos presentes na query string, intactos.
-     *
      * @return array<string, string>
      */
     public static function fromQuery(Request $request): array
@@ -75,8 +57,6 @@ final class LeadAttribution
     }
 
     /**
-     * O que vai com o lead: a campanha da entrada ou, sem ela, a origem direta.
-     *
      * @return array<string, string>
      */
     public static function current(Request $request): array
@@ -84,12 +64,33 @@ final class LeadAttribution
         $stored = $request->hasSession() ? $request->session()->get(self::SESSION_KEY) : null;
 
         if (! is_array($stored) || $stored === []) {
-            return ['utm_source' => self::DIRECT_SOURCE, 'utm_medium' => self::DIRECT_MEDIUM];
+            return self::direct();
         }
 
         return array_intersect_key(
             array_filter($stored, is_string(...)),
             array_flip(self::PARAMETERS),
         );
+    }
+
+    /**
+     * @return array{utm_source: string, utm_medium: string}
+     */
+    public static function direct(): array
+    {
+        return ['utm_source' => self::DIRECT_SOURCE, 'utm_medium' => self::DIRECT_MEDIUM];
+    }
+
+    /**
+     * @param  array<string, mixed>  $values
+     */
+    public static function isCampaign(array $values): bool
+    {
+        $campaign = array_filter(
+            array_intersect_key($values, array_flip(self::PARAMETERS)),
+            fn (mixed $value): bool => is_string($value) && $value !== '',
+        );
+
+        return array_diff_assoc($campaign, self::direct()) !== [];
     }
 }

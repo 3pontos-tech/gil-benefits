@@ -2,17 +2,13 @@
 
 declare(strict_types=1);
 
-namespace App\Http\Middleware;
+namespace TresPontosTech\Leads\Http\Middleware;
 
-use App\Support\Leads\LeadAttribution;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
+use TresPontosTech\Leads\Support\LeadAttribution;
 
-/**
- * Persiste na sessão, por primeiro toque, os parâmetros de campanha da entrada no site.
- * A regra e a allowlist estão em LeadAttribution.
- */
 class CaptureLeadAttribution
 {
     public function handle(Request $request, Closure $next): Response

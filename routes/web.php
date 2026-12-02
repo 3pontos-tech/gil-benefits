@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\RedirectToHeroVideo;
-use App\Http\Middleware\CaptureLeadAttribution;
 use App\Models\Users\User;
 use Illuminate\Support\Facades\Route;
 use TresPontosTech\Appointments\Mail\AppointmentCancelledMail;
@@ -13,6 +12,7 @@ use TresPontosTech\Appointments\Mail\AppointmentScheduledMail;
 use TresPontosTech\Appointments\Models\Appointment;
 use TresPontosTech\Consultants\Mail\DocumentSharedMail;
 use TresPontosTech\Consultants\Models\Document;
+use TresPontosTech\Leads\Http\Middleware\CaptureLeadAttribution;
 use TresPontosTech\User\Mail\WelcomeUserMail;
 
 /*

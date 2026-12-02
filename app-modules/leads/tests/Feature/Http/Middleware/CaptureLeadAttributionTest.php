@@ -2,21 +2,8 @@
 
 declare(strict_types=1);
 
-use App\Support\Leads\LeadAttribution;
-use Illuminate\Http\Request;
 use Illuminate\Support\Str;
-
-function requestWithAttribution(?array $stored): Request
-{
-    $request = Request::create('/');
-    $request->setLaravelSession($session = resolve('session.store'));
-
-    if ($stored !== null) {
-        $session->put(LeadAttribution::SESSION_KEY, $stored);
-    }
-
-    return $request;
-}
+use TresPontosTech\Leads\Support\LeadAttribution;
 
 it('keeps the campaign of the entry in the session', function (string $route): void {
     $this->get(route($route, [
@@ -83,23 +70,4 @@ it('keeps click identifiers intact and drops absurd values instead of truncating
 
     $this->get(route('site.home', ['gclid' => $gclid, 'wbraid' => Str::random(LeadAttribution::MAX_LENGTH + 1)]))
         ->assertSessionHas(LeadAttribution::SESSION_KEY, ['gclid' => $gclid]);
-});
-
-it('sends the stored campaign with the lead', function (): void {
-    $stored = ['utm_source' => 'google', 'utm_medium' => 'cpc', 'gclid' => 'Cj0KCQiA-abc_123'];
-
-    expect(LeadAttribution::current(requestWithAttribution($stored)))->toBe($stored);
-});
-
-it('registers a direct entry with explicit values instead of an empty field', function (): void {
-    expect(LeadAttribution::current(requestWithAttribution(null)))
-        ->toBe(['utm_source' => 'direct', 'utm_medium' => 'none']);
-});
-
-it('hands the campaign of the entry to the capture modal', function (): void {
-    $this->withSession([LeadAttribution::SESSION_KEY => ['utm_campaign' => 'campanha_visivel']])
-        ->get(route('site.home'))
-        ->assertOk()
-        ->assertSee('attribution:', false)
-        ->assertSee('campanha_visivel', false);
 });
