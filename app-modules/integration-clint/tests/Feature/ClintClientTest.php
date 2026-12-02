@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Http;
 use TresPontosTech\IntegrationClint\ClintClient;
+use TresPontosTech\IntegrationClint\Enums\ClintActivityTypeEnum;
 
 beforeEach(function (): void {
     Http::preventStrayRequests();
@@ -17,13 +18,21 @@ beforeEach(function (): void {
     ]);
 });
 
-it('is configured only with token, origin and stage', function (): void {
+it('is configured with the token alone, so the contact is created even without a funnel', function (): void {
     expect(resolve(ClintClient::class)->isConfigured())->toBeTrue();
 
-    foreach (['api_token', 'origin_id', 'stage_id'] as $key) {
+    config(['clint.api_token' => null]);
+
+    expect(resolve(ClintClient::class)->isConfigured())->toBeFalse();
+});
+
+it('has a funnel only with origin and stage', function (): void {
+    expect(resolve(ClintClient::class)->hasFunnel())->toBeTrue();
+
+    foreach (['origin_id', 'stage_id'] as $key) {
         config(['clint.' . $key => null]);
 
-        expect(resolve(ClintClient::class)->isConfigured())->toBeFalse();
+        expect(resolve(ClintClient::class)->hasFunnel())->toBeFalse();
 
         config(['clint.' . $key => 'x']);
     }
@@ -51,3 +60,14 @@ it('never exposes the token in the rendered public site', function (): void {
 
     $this->get('/')->assertOk()->assertDontSee('segredo-que-nao-pode-vazar');
 });
+
+it('takes the activity type from the config and falls back to a task when it is blank', function (?string $configured, ClintActivityTypeEnum $expected): void {
+    config(['clint.activity.type' => $configured]);
+
+    expect(resolve(ClintClient::class)->activityType())->toBe($expected);
+})->with([
+    'task' => ['TASK', ClintActivityTypeEnum::Task],
+    'whatsapp' => ['WHATSAPP', ClintActivityTypeEnum::Whatsapp],
+    'blank' => ['', ClintActivityTypeEnum::Task],
+    'missing' => [null, ClintActivityTypeEnum::Task],
+]);
