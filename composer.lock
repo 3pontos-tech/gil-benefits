@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "8eff0ddfcd1b499085b80b15ab2a1e28",
+    "content-hash": "0aa5184e5a70d187fd09f853837e6675",
     "packages": [
         {
             "name": "3pontos-tech/api",
@@ -288,6 +288,39 @@
             }
         },
         {
+            "name": "3pontos-tech/integration-clint",
+            "version": "1.0",
+            "dist": {
+                "type": "path",
+                "url": "app-modules/integration-clint",
+                "reference": "0825316ba061420cfffef17a15562a78cb2a7011"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "TresPontosTech\\IntegrationClint\\Providers\\IntegrationClintServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "TresPontosTech\\IntegrationClint\\": "src/",
+                    "TresPontosTech\\IntegrationClint\\Tests\\": "tests/",
+                    "TresPontosTech\\IntegrationClint\\Database\\Factories\\": "database/factories/",
+                    "TresPontosTech\\IntegrationClint\\Database\\Seeders\\": "database/seeders/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "Integração com o CRM Clint: contato, deal e atividade dos leads do site",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
             "name": "3pontos-tech/integration-google-calendar",
             "version": "1.0",
             "dist": {
@@ -407,6 +440,39 @@
                 "proprietary"
             ],
             "description": "Integração com o gateway de pagamento Stripe",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "3pontos-tech/leads",
+            "version": "1.0",
+            "dist": {
+                "type": "path",
+                "url": "app-modules/leads",
+                "reference": "f8d0ae3ef657fa61a5dca4e63f6f7df9b1bc3603"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "TresPontosTech\\Leads\\Providers\\LeadsServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "TresPontosTech\\Leads\\": "src/",
+                    "TresPontosTech\\Leads\\Tests\\": "tests/",
+                    "TresPontosTech\\Leads\\Database\\Factories\\": "database/factories/",
+                    "TresPontosTech\\Leads\\Database\\Seeders\\": "database/seeders/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "Captura de leads do site: modal, atribuição de campanha e envio ao CRM",
             "transport-options": {
                 "symlink": true,
                 "relative": true

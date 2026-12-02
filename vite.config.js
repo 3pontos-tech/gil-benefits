@@ -10,6 +10,7 @@ export default defineConfig({
                 'resources/css/site.css',
                 'resources/js/app.js',
                 'resources/js/flamma-motion.js',
+                'resources/js/lead-capture.js',
                 'resources/css/filament/admin/theme.css',
                 'resources/css/filament/app/theme.css',
                 'resources/css/filament/guest/theme.css'

@@ -15,6 +15,7 @@ $domain = [
     'TresPontosTech\Consultants',
     'TresPontosTech\Credits',
     'TresPontosTech\Discounts',
+    'TresPontosTech\Leads',
     'TresPontosTech\Permissions',
     'TresPontosTech\Support',
     'TresPontosTech\Tenant',
@@ -24,6 +25,7 @@ $domain = [
 
 $integration = [
     'TresPontosTech\IntegrationClau',
+    'TresPontosTech\IntegrationClint',
     'TresPontosTech\IntegrationGoogleCalendar',
     'TresPontosTech\IntegrationHighlevel',
     'TresPontosTech\IntegrationMonday',
@@ -72,6 +74,10 @@ foreach ($domain as $module) {
         ->expect($module)
         ->not->toUse(['Laravel\Cashier', 'Stripe']);
 }
+
+arch('the app core reaches the lead CRM through the leads contract, not the Clint module')
+    ->expect('App')
+    ->not->toUse('TresPontosTech\IntegrationClint');
 
 arch('the user model does not talk to a payment gateway SDK')
     ->expect(User::class)

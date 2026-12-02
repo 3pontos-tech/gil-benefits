@@ -36,6 +36,7 @@
                 class="mt-2 w-full! sm:w-fit!"
                 variant="flat"
                 :href="config('services.whatsapp.url')"
+                data-lead-capture
                 target="_blank"
                 rel="noopener noreferrer"
             >
