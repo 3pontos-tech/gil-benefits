@@ -29,8 +29,8 @@ return [
         'profile' => 'perfil',
         'team_size' => 'tamanho_do_time',
         'contact_window' => 'melhor_momento',
-        'origin_page' => 'pagina_origem',
-        'origin_label' => 'botao_origem',
+        'origin_page' => 'pagina_de_origem',
+        'origin_label' => 'botao_de_origem',
     ],
 
     // O Clint cria a tag pelo nome na primeira vez que ela é aplicada.

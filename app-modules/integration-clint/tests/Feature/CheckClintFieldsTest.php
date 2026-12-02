@@ -21,7 +21,7 @@ function clintContactFields(array $keys): array
 }
 
 $campaign = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'gclid', 'gbraid', 'wbraid'];
-$answers = ['perfil', 'tamanho_do_time', 'melhor_momento', 'pagina_origem', 'botao_origem'];
+$answers = ['perfil', 'tamanho_do_time', 'melhor_momento', 'pagina_de_origem', 'botao_de_origem'];
 
 it('passes when every mapped field exists in the account', function () use ($campaign, $answers): void {
     Http::fake(['clint.test/v1/account/fields' => Http::response(clintContactFields([...$campaign, ...$answers]))]);

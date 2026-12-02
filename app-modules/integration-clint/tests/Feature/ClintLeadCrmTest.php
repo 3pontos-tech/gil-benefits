@@ -122,8 +122,8 @@ it('creates the contact on the first fill with the answers, the campaign and the
                 'perfil' => 'RH ou gestor de uma empresa',
                 'tamanho_do_time' => 'De 16 a 30 pessoas',
                 'melhor_momento' => 'Manhã',
-                'pagina_origem' => '/para-empresas',
-                'botao_origem' => 'Fale com nosso time',
+                'pagina_de_origem' => '/para-empresas',
+                'botao_de_origem' => 'Fale com nosso time',
                 'utm_source' => 'google',
                 'utm_medium' => 'cpc',
                 'gclid' => 'Cj0KCQiA-abc',
@@ -239,7 +239,7 @@ it('registers a direct entry with explicit values and sends no empty field', fun
     $fields = clintCalls($calls, 'POST', '#^/v1/contacts$#')[0]['body']['fields'];
 
     expect($fields)->toMatchArray(['utm_source' => 'direct', 'utm_medium' => 'none', 'perfil' => 'Colaborador, quero indicar minha empresa'])
-        ->and($fields)->not->toHaveKeys(['gclid', 'gbraid', 'wbraid', 'tamanho_do_time', 'botao_origem']);
+        ->and($fields)->not->toHaveKeys(['gclid', 'gbraid', 'wbraid', 'tamanho_do_time', 'botao_de_origem']);
 
     foreach ($fields as $value) {
         expect($value)->not->toBe('');
