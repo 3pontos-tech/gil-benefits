@@ -2,9 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Http\Controllers\LeadController;
 use App\Http\Controllers\RedirectToHeroVideo;
-use App\Http\Middleware\CaptureLeadAttribution;
 use App\Models\Users\User;
 use Illuminate\Support\Facades\Route;
 use TresPontosTech\Appointments\Mail\AppointmentCancelledMail;
@@ -14,6 +12,7 @@ use TresPontosTech\Appointments\Mail\AppointmentScheduledMail;
 use TresPontosTech\Appointments\Models\Appointment;
 use TresPontosTech\Consultants\Mail\DocumentSharedMail;
 use TresPontosTech\Consultants\Models\Document;
+use TresPontosTech\Leads\Http\Middleware\CaptureLeadAttribution;
 use TresPontosTech\User\Mail\WelcomeUserMail;
 
 /*
@@ -32,12 +31,6 @@ Route::middleware(CaptureLeadAttribution::class)->group(function (): void {
     Route::view('/colaborador', 'pages.collaborator')->name('site.collaborator');
     Route::view('/privacidade', 'pages.privacy')->name('site.privacy');
 });
-
-// Pública, e cria registro em CRM: o throttle limita o abuso por IP e o campo-armadilha
-// do modal barra robô. Responde 202 sem esperar o CRM.
-Route::post('/leads', [LeadController::class, 'store'])
-    ->middleware('throttle:10,1')
-    ->name('leads.store');
 
 Route::get('/midia/hero/{rendition}', RedirectToHeroVideo::class)
     ->whereIn('rendition', array_keys(config()->array('services.hero_video.renditions')))
