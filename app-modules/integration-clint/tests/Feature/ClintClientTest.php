@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Http;
 use TresPontosTech\IntegrationClint\ClintClient;
+use TresPontosTech\IntegrationClint\Enums\ClintActivityTypeEnum;
 
 beforeEach(function (): void {
     Http::preventStrayRequests();
@@ -59,3 +60,14 @@ it('never exposes the token in the rendered public site', function (): void {
 
     $this->get('/')->assertOk()->assertDontSee('segredo-que-nao-pode-vazar');
 });
+
+it('takes the activity type from the config and falls back to a task when it is blank', function (?string $configured, ClintActivityTypeEnum $expected): void {
+    config(['clint.activity.type' => $configured]);
+
+    expect(resolve(ClintClient::class)->activityType())->toBe($expected);
+})->with([
+    'task' => ['TASK', ClintActivityTypeEnum::Task],
+    'whatsapp' => ['WHATSAPP', ClintActivityTypeEnum::Whatsapp],
+    'blank' => ['', ClintActivityTypeEnum::Task],
+    'missing' => [null, ClintActivityTypeEnum::Task],
+]);

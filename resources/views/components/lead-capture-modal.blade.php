@@ -1,23 +1,11 @@
-{{--
-    Modal de captura aberto por qualquer link marcado com data-lead-capture (os botões
-    que levam ao WhatsApp). A interceptação fica centralizada em resources/js/lead-capture.js.
-
-    Os passos vêm de App\Support\Leads\LeadQuiz::steps(): perguntas de qualificação (541) e
-    telefone com DDI separado (542). Ao concluir, o modal dispara `lead-capture:completed`
-    com as respostas e a campanha da entrada (LeadAttribution, guardada na sessão no primeiro
-    toque); o envio ao Clint entra na story 544. Sem JavaScript o modal nem
-    aparece (x-cloak) e o link original do botão segue valendo.
-
-    O componente Alpine é registrado aqui, antes do @livewireScripts do layout, para que o
-    listener de alpine:init já exista quando o Alpine do Livewire iniciar.
---}}
 @verbatim
 <script>
     document.addEventListener('alpine:init', () => {
-        Alpine.data('leadCapture', ({ steps, fallbackUrl, attribution, endpoint }) => ({
+        Alpine.data('leadCapture', ({ steps, fallbackUrl, attribution, endpoint, tokenEndpoint }) => ({
             steps,
             attribution,
             endpoint,
+            tokenEndpoint,
             submissionId: '',
             hp: '',
             isOpen: false,
@@ -32,8 +20,6 @@
             get path() {
                 return this.steps.filter((step) => !step.when || this.answers[step.when.key] === step.when.value);
             },
-            // Antes de a pessoa escolher o perfil, a barra já mostra o caminho mais longo (empresa),
-            // para não crescer um segmento depois do primeiro clique.
             get progress() {
                 return this.answers.profile ? this.path : this.steps;
             },
@@ -59,7 +45,6 @@
                 this.error = '';
                 this.done = false;
                 this.hp = '';
-                // Um id por preenchimento: o reenvio por instabilidade de rede não vira dois contatos.
                 this.submissionId = window.crypto?.randomUUID
                     ? window.crypto.randomUUID()
                     : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
@@ -135,8 +120,6 @@
                 window.dispatchEvent(new CustomEvent('lead-capture:completed', { detail }));
             },
 
-            // Fire-and-forget: a tela de conclusão e o link do WhatsApp nunca esperam esta chamada,
-            // e a falha dela nunca aparece para a pessoa. O servidor responde 202 e enfileira.
             submitLead(detail) {
                 const payload = {
                     submission_id: this.submissionId,
@@ -148,23 +131,65 @@
                     origin_label: detail.origin.label,
                     website: this.hp,
                 };
-                const token = document.querySelector('meta[name="csrf-token"]')?.content ?? '';
-                const send = () => fetch(this.endpoint, {
+                const retryable = [429, 500, 502, 503, 504];
+                const delays = [2000, 5000, 15000];
+                const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+                const csrfMeta = () => document.querySelector('meta[name="csrf-token"]');
+                const post = () => fetch(this.endpoint, {
                     method: 'POST',
                     keepalive: true,
+                    credentials: 'same-origin',
                     headers: {
                         'Content-Type': 'application/json',
                         Accept: 'application/json',
-                        'X-CSRF-TOKEN': token,
+                        'X-CSRF-TOKEN': csrfMeta()?.content ?? '',
                     },
                     body: JSON.stringify(payload),
                 });
+                const refreshToken = async () => {
+                    const response = await fetch(this.tokenEndpoint, {
+                        credentials: 'same-origin',
+                        headers: { Accept: 'application/json' },
+                    });
+                    const { token } = await response.json();
 
-                try {
-                    send().catch(() => setTimeout(() => send().catch(() => {}), 2000));
-                } catch (error) {
-                    // Sem fetch ou bloqueado: o redirecionamento segue valendo.
-                }
+                    csrfMeta()?.setAttribute('content', token);
+                };
+                const send = async () => {
+                    let tokenRefreshed = false;
+
+                    for (let attempt = 0; attempt <= delays.length; attempt++) {
+                        let response;
+
+                        try {
+                            response = await post();
+                        } catch (error) {
+                            response = null;
+                        }
+
+                        if (response?.ok) {
+                            return;
+                        }
+
+                        if (response?.status === 419 && !tokenRefreshed) {
+                            tokenRefreshed = true;
+                            await refreshToken();
+                            attempt--;
+
+                            continue;
+                        }
+
+                        if (response && !retryable.includes(response.status)) {
+                            return;
+                        }
+
+                        if (attempt < delays.length) {
+                            await wait(delays[attempt]);
+                        }
+                    }
+                };
+
+                send().catch(() => {});
             },
 
             validate(step, value) {
@@ -183,7 +208,6 @@
                 return '';
             },
 
-            // Mesmas regras de App\Support\Leads\BrazilianPhone::normalize().
             normalizePhone(raw) {
                 let digits = String(raw ?? '').replace(/\D/g, '');
 
@@ -202,7 +226,13 @@
                 return { ddi: '55', phone: digits };
             },
             maskPhone(raw) {
-                const digits = String(raw).replace(/\D/g, '').slice(0, 11);
+                let digits = String(raw).replace(/\D/g, '');
+
+                if ((digits.length === 12 || digits.length === 13) && digits.startsWith('55')) {
+                    digits = digits.slice(2);
+                }
+
+                digits = digits.slice(0, 11);
 
                 if (digits.length > 7) {
                     return '(' + digits.slice(0, 2) + ') ' + digits.slice(2, 7) + '-' + digits.slice(7);
@@ -231,10 +261,11 @@
 
 <div
     x-data="leadCapture({
-        steps: @js(\App\Support\Leads\LeadQuiz::steps()),
+        steps: @js(\TresPontosTech\Leads\Support\LeadQuiz::steps()),
         fallbackUrl: @js(config('services.whatsapp.url')),
-        attribution: @js(\App\Support\Leads\LeadAttribution::current(request())),
+        attribution: @js(\TresPontosTech\Leads\Support\LeadAttribution::current(request())),
         endpoint: @js(route('leads.store', absolute: false)),
+        tokenEndpoint: @js(route('leads.token', absolute: false)),
     })"
     x-on:lead-capture:open.window="open($event.detail)"
     x-on:keydown.escape.window="isOpen && close()"
@@ -251,7 +282,6 @@
         aria-hidden="true"
     ></div>
 
-    {{-- x-trap prende o foco, trava o scroll da página e devolve o foco ao botão de origem ao fechar. --}}
     <div
         x-show="isOpen"
         x-transition:enter="transition ease-out duration-200"
@@ -277,7 +307,6 @@
             </svg>
         </button>
 
-        {{-- Campo-armadilha: invisível e fora da ordem de tabulação, só robô o preenche. --}}
         <input
             type="text"
             name="website"

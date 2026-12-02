@@ -4,29 +4,23 @@ declare(strict_types=1);
 
 namespace TresPontosTech\IntegrationClint;
 
-use App\Support\Leads\ContactWindow;
-use App\Support\Leads\LeadAttribution;
-use App\Support\Leads\LeadCrm;
-use App\Support\Leads\LeadData;
-use App\Support\Leads\LeadQuiz;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Log;
 use TresPontosTech\IntegrationClint\Exceptions\ContactNotVisibleYet;
+use TresPontosTech\IntegrationClint\Exceptions\MissingClintId;
+use TresPontosTech\Leads\Contracts\LeadCrm;
+use TresPontosTech\Leads\DTOs\LeadData;
+use TresPontosTech\Leads\Enums\ContactWindowEnum;
+use TresPontosTech\Leads\Enums\LeadProfileEnum;
+use TresPontosTech\Leads\Support\LeadAttribution;
 
-/**
- * Leva o lead do site ao Clint. Toda chamada sai do servidor, com o api-token.
- *
- * O Clint não tem upsert, então a decisão é nossa (comportamento medido na conta real):
- * busca por e-mail e por telefone; se achou, atualiza só os campos; se não, cria.
- * E-mail repetido na criação responde 400, telefone repetido é aceito, e um campo que não
- * existe na conta é descartado em silêncio.
- *
- * Atribuição: primeiro toque. Quem já tem campanha registrada no contato não a perde; o
- * toque novo vai para o log, nunca é descartado em silêncio. As respostas do quiz, ao
- * contrário, são sempre as mais recentes.
- */
 final readonly class ClintLeadCrm implements LeadCrm
 {
+    private const int BAD_REQUEST = 400;
+
+    private const int ACTIVITIES_NOT_AVAILABLE = 403;
+
     public function __construct(private ClintClient $client) {}
 
     public function isConfigured(): bool
@@ -34,18 +28,19 @@ final readonly class ClintLeadCrm implements LeadCrm
         return $this->client->isConfigured();
     }
 
+    public function hasFunnel(): bool
+    {
+        return $this->client->hasFunnel();
+    }
+
     /**
      * @throws RequestException
      * @throws ContactNotVisibleYet
+     * @throws MissingClintId
      */
     public function syncContact(LeadData $lead): string
     {
-        $contact = $this->findExisting($lead);
-
-        if ($contact === null) {
-            $contact = $this->create($lead);
-        }
-
+        $contact = $this->findExisting($lead) ?? $this->create($lead);
         $contactId = (string) $contact['id'];
 
         if (! ($contact['created'] ?? false)) {
@@ -57,20 +52,12 @@ final readonly class ClintLeadCrm implements LeadCrm
         return $contactId;
     }
 
-    public function hasFunnel(): bool
-    {
-        return $this->client->hasFunnel();
-    }
-
     /**
-     * Não manda `name`: no Clint o nome do deal é o do contato, e mandar um nome renomearia a
-     * pessoa. A origem do site já identifica o deal no funil; a campanha vai nos campos.
-     *
      * @throws RequestException
+     * @throws MissingClintId
      */
     public function openDeal(LeadData $lead, string $contactId): string
     {
-        // A API aceita um segundo deal para o mesmo contato, então a regra de recorrência é nossa.
         $open = $this->client->request()
             ->get('/v1/deals', [
                 'limit' => 1,
@@ -93,36 +80,29 @@ final readonly class ClintLeadCrm implements LeadCrm
             'fields' => $this->attributionFields($lead),
         ], fn (mixed $value): bool => $value !== [] && $value !== null);
 
-        return (string) $this->client->request()->post('/v1/deals', $payload)->throw()->json('data.id');
+        return $this->createdId($this->client->request()->post('/v1/deals', $payload)->throw());
     }
 
     /**
-     * O pedido de contato no deal. O título e o texto dizem que a janela é preferência e não um
-     * horário combinado; o prazo é o início da janela no próximo dia útil.
-     *
      * @throws RequestException
      */
     public function requestContact(LeadData $lead, string $dealId): void
     {
-        $window = $lead->answers['contact_window'] ?? '';
+        $window = $lead->contactWindow();
 
-        if (! ContactWindow::isKnown($window)) {
+        if (! $window instanceof ContactWindowEnum) {
             return;
         }
 
-        $label = ContactWindow::label($window);
-
         $response = $this->client->request()->post('/v2/activities', [
             'deal_id' => $dealId,
-            'type' => config()->string('clint.activity.type'),
-            'title' => 'Pedido de contato (preferência: ' . $label . ')',
-            'content' => 'A pessoa pediu contato pelo site e prefere ' . $label . '. Isso é uma preferência: não é um horário combinado.',
-            'due_at' => ContactWindow::dueAt($window, now())->toIso8601String(),
+            'type' => $this->client->activityType()->value,
+            'title' => 'Pedido de contato (preferência: ' . $window->preference() . ')',
+            'content' => 'A pessoa pediu contato pelo site e prefere ' . $window->preference() . '. Isso é uma preferência: não é um horário combinado.',
+            'due_at' => $window->dueAt(now())->toIso8601String(),
         ]);
 
-        // Sem a flag ACTIVITIES_API ou o escopo activities:write a API responde 403: a etapa é
-        // pulada, e o contato e o deal já criados seguem como estão.
-        if ($response->status() === 403) {
+        if ($response->status() === self::ACTIVITIES_NOT_AVAILABLE) {
             Log::warning('A conta do Clint não tem o recurso de atividades (HTTP 403); o pedido de contato foi pulado.', [
                 ...$lead->logContext(),
                 'deal_id' => $dealId,
@@ -135,13 +115,13 @@ final readonly class ClintLeadCrm implements LeadCrm
     }
 
     /**
-     * O e-mail prevalece sobre o telefone; se apontam para contatos diferentes, registra.
-     *
      * @return array<string, mixed>|null
+     *
+     * @throws RequestException
      */
     private function findExisting(LeadData $lead): ?array
     {
-        $byEmail = $this->search(['email' => $lead->email], fn (array $contact): bool => strcasecmp((string) ($contact['email'] ?? ''), $lead->email) === 0);
+        $byEmail = $this->searchByEmail($lead);
         $byPhone = $this->search(['ddi' => $lead->ddi, 'phone' => $lead->phone]);
 
         if ($byEmail !== null && $byPhone !== null && $byEmail['id'] !== $byPhone['id']) {
@@ -153,6 +133,19 @@ final readonly class ClintLeadCrm implements LeadCrm
         }
 
         return $byEmail ?? $byPhone;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     *
+     * @throws RequestException
+     */
+    private function searchByEmail(LeadData $lead): ?array
+    {
+        return $this->search(
+            ['email' => $lead->email],
+            fn (array $contact): bool => strcasecmp((string) ($contact['email'] ?? ''), $lead->email) === 0,
+        );
     }
 
     /**
@@ -183,6 +176,7 @@ final readonly class ClintLeadCrm implements LeadCrm
      *
      * @throws RequestException
      * @throws ContactNotVisibleYet
+     * @throws MissingClintId
      */
     private function create(LeadData $lead): array
     {
@@ -194,14 +188,30 @@ final readonly class ClintLeadCrm implements LeadCrm
             'fields' => [...$this->answerFields($lead), ...$this->attributionFields($lead)],
         ], fn (mixed $value): bool => $value !== []));
 
-        if ($response->status() === 400 && str_contains(mb_strtolower((string) $response->json('message')), 'email already exists')) {
-            // Outro envio criou este e-mail agora há pouco e a busca ainda não o vê.
-            $contact = $this->search(['email' => $lead->email], fn (array $found): bool => strcasecmp((string) ($found['email'] ?? ''), $lead->email) === 0);
+        if ($response->status() === self::BAD_REQUEST) {
+            $existing = $this->searchByEmail($lead);
+            if ($existing !== null) {
+                return $existing;
+            }
 
-            return $contact ?? throw new ContactNotVisibleYet('O Clint já tem este e-mail, mas a busca ainda não o devolve.');
+            throw_if(str_contains(mb_strtolower((string) $response->json('message')), 'email already exists'), ContactNotVisibleYet::class, 'O Clint já tem este e-mail, mas a busca ainda não o devolve.');
         }
 
-        return ['id' => $response->throw()->json('data.id'), 'created' => true];
+        return ['id' => $this->createdId($response->throw()), 'created' => true];
+    }
+
+    /**
+     * @throws MissingClintId
+     */
+    private function createdId(Response $response): string
+    {
+        $id = $response->json('data.id') ?? $response->json('id');
+
+        if (! is_string($id) || $id === '') {
+            throw new MissingClintId('O Clint respondeu ' . $response->status() . ' sem o id do registro criado.');
+        }
+
+        return $id;
     }
 
     /**
@@ -212,9 +222,9 @@ final readonly class ClintLeadCrm implements LeadCrm
     private function update(array $contact, LeadData $lead): void
     {
         $existingFields = is_array($contact['fields'] ?? null) ? $contact['fields'] : [];
-        $hasCampaign = collect(LeadAttribution::PARAMETERS)->contains(fn (string $key): bool => filled($existingFields[$key] ?? null));
+        $keepsCampaign = LeadAttribution::isCampaign($existingFields);
 
-        if ($hasCampaign && $this->attributionFields($lead) !== []) {
+        if ($keepsCampaign && LeadAttribution::isCampaign($lead->attribution)) {
             Log::info('O contato já tinha campanha de origem no Clint; o primeiro toque foi mantido.', [
                 ...$lead->logContext(),
                 'contact_id' => $contact['id'],
@@ -223,8 +233,7 @@ final readonly class ClintLeadCrm implements LeadCrm
         }
 
         $payload = array_filter([
-            'fields' => [...$this->answerFields($lead), ...($hasCampaign ? [] : $this->attributionFields($lead))],
-            // Só preenche o e-mail se o contato (achado pelo telefone) não tinha.
+            'fields' => [...$this->answerFields($lead), ...($keepsCampaign ? [] : $this->attributionFields($lead))],
             'email' => blank($contact['email'] ?? null) ? $lead->email : null,
         ], fn (mixed $value): bool => $value !== [] && $value !== null);
 
@@ -238,11 +247,9 @@ final readonly class ClintLeadCrm implements LeadCrm
      */
     private function tag(string $contactId, LeadData $lead): void
     {
-        $profile = $lead->answers['profile'] ?? null;
-
         $tags = array_values(array_filter([
             config('clint.tags.site'),
-            $profile === null ? null : config('clint.tags.profile.' . $profile),
+            $lead->profile() instanceof LeadProfileEnum ? config('clint.tags.profile.' . $lead->profile()->value) : null,
         ], is_string(...)));
 
         if ($tags !== []) {
@@ -251,9 +258,6 @@ final readonly class ClintLeadCrm implements LeadCrm
     }
 
     /**
-     * Respostas do quiz e de onde o lead veio, nas chaves de campo do Clint. Campo sem valor
-     * não é enviado.
-     *
      * @return array<string, string>
      */
     private function answerFields(LeadData $lead): array
@@ -261,9 +265,9 @@ final readonly class ClintLeadCrm implements LeadCrm
         $map = config()->array('clint.contact_fields');
 
         $values = [
-            'profile' => $this->label('profile', $lead->answers['profile'] ?? null),
-            'team_size' => $this->label('team_size', $lead->answers['team_size'] ?? null),
-            'contact_window' => $this->label('contact_window', $lead->answers['contact_window'] ?? null),
+            'profile' => $lead->profile()?->getLabel(),
+            'team_size' => $lead->teamSize()?->getLabel(),
+            'contact_window' => $lead->contactWindow()?->getLabel(),
             'origin_page' => $lead->originPage,
             'origin_label' => $lead->originLabel,
         ];
@@ -280,8 +284,6 @@ final readonly class ClintLeadCrm implements LeadCrm
     }
 
     /**
-     * Os oito parâmetros de campanha da entrada, só os que têm valor.
-     *
      * @return array<string, string>
      */
     private function attributionFields(LeadData $lead): array
@@ -290,19 +292,5 @@ final readonly class ClintLeadCrm implements LeadCrm
             array_intersect_key($lead->attribution, array_flip(LeadAttribution::PARAMETERS)),
             filled(...),
         );
-    }
-
-    /**
-     * No CRM a resposta lê melhor pelo rótulo ("RH ou gestor de uma empresa") do que pelo valor.
-     */
-    private function label(string $stepKey, ?string $value): ?string
-    {
-        if ($value === null) {
-            return null;
-        }
-
-        $step = collect(LeadQuiz::steps())->firstWhere('key', $stepKey);
-
-        return collect($step['options'] ?? [])->firstWhere('value', $value)['label'] ?? $value;
     }
 }

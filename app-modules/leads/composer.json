@@ -1,0 +1,24 @@
+{
+	"name": "3pontos-tech/leads",
+	"description": "Captura de leads do site: modal, atribuição de campanha e envio ao CRM",
+	"type": "library",
+	"version": "1.0",
+	"license": "proprietary",
+	"require": {},
+	"autoload": {
+		"psr-4": {
+			"TresPontosTech\\Leads\\": "src/",
+			"TresPontosTech\\Leads\\Tests\\": "tests/",
+			"TresPontosTech\\Leads\\Database\\Factories\\": "database/factories/",
+			"TresPontosTech\\Leads\\Database\\Seeders\\": "database/seeders/"
+		}
+	},
+	"minimum-stability": "stable",
+	"extra": {
+		"laravel": {
+			"providers": [
+				"TresPontosTech\\Leads\\Providers\\LeadsServiceProvider"
+			]
+		}
+	}
+}
