@@ -148,7 +148,7 @@
                 </ul>
 
                 <div class="flex w-full flex-col gap-[9px] pt-1 lg:flex-row lg:items-center lg:gap-[18px]">
-                    <x-button class="fm-btn border-transparent! bg-[#e00339]! py-3.5!" variant="flat" size="xl" href="{{ $quoteUrl }}" target="_blank" rel="noopener">
+                    <x-button class="fm-btn border-transparent! bg-[#e00339]! py-3.5!" variant="flat" size="xl" href="{{ $quoteUrl }}" data-lead-capture target="_blank" rel="noopener">
                         Obter cotação personalizada <span aria-hidden="true">→</span>
                     </x-button>
                     <p class="max-w-[247px] text-xs leading-[1.4] text-medium">Nossos consultores montam o escopo junto com o seu RH.</p>
@@ -216,7 +216,7 @@
         </p>
         <p class="ml-auto max-w-[333px] text-[13px] leading-normal text-light/70">
             Sigilo total: o que é conversado com o consultor fica entre vocês.
-            <a href="{{ $secrecyUrl }}" target="_blank" rel="noopener"
+            <a href="{{ $secrecyUrl }}" data-lead-capture target="_blank" rel="noopener"
                class="border-b border-[#ff6f92] font-bold text-[#ff6f92] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff6f92]">
                 Como cuidamos disso <span aria-hidden="true">→</span>
             </a>
