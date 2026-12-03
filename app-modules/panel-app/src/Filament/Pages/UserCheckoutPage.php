@@ -108,7 +108,7 @@ class UserCheckoutPage extends Page
             'priceInCents' => $priceInCents,
             'coupon' => $this->selectedOffer($plan),
             'publishableKey' => $this->driver($plan)->publishableKey(),
-            'pixAvailable' => $this->driver($plan)->offersPix($priceInCents),
+            'pixAvailable' => $this->driver($plan)->offersPixOnSubscription($priceInCents),
             'accountHasTaxId' => filled($user->detail?->tax_id),
             'buyerTaxIdEnding' => substr((string) preg_replace('/\D/', '', $this->taxId), -2),
             'nextChargeOn' => now()->addMonthNoOverflow(),

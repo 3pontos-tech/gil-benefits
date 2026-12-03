@@ -5,6 +5,8 @@ module: integration-stripe
 status: proposed
 date: 2026-11-28
 supersedes: none
+amended_by:
+  - integration-stripe/2026-12-03-subscription-pix-off-until-mandates-are-accepted
 affects:
   - integration-stripe
   - billing
@@ -38,7 +40,9 @@ checked both in test mode:
 **D1. One subscription offers card and Pix.** It is created when the buyer pays, not when
 the page opens, with both methods and the Pix Automático mandate capped at the full price
 (the cap rule of `stripe-payments-and-activation`). Switching between Cartão and Pix does
-not create another subscription.
+not create another subscription. *Superseded in part:* Pix on the subscription now sits
+behind a flag, off by default
+(`integration-stripe/2026-12-03-subscription-pix-off-until-mandates-are-accepted`).
 
 **D2. Only the payment this purchase opened is reused.** Paying again or switching to Pix
 returns that subscription while it is still `incomplete`. The reference is kept in the

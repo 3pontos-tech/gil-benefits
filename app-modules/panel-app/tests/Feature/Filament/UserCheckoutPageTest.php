@@ -32,7 +32,7 @@ use function Pest\Livewire\livewire;
 
 beforeEach(function (): void {
     Cache::flush();
-    config(['stripe.key' => 'pk_test_flamma', 'stripe.pix_max_amount_cents' => 1_500_000]);
+    config(['stripe.key' => 'pk_test_flamma', 'stripe.pix_max_amount_cents' => 1_500_000, 'stripe.pix_recurring_enabled' => true]);
 
     $this->api = new FakeStripeApi;
     $this->app->instance(StripeApi::class, $this->api);
@@ -72,6 +72,16 @@ it('shows the plan and the card fields with the publishable key', function (): v
         ->assertSee('Flamma Gold')
         ->assertSee('250,00')
         ->assertSee('pk_test_flamma')
+        ->assertSee('Número do cartão');
+});
+
+it('shows only the card fields while Pix Automático is turned off', function (): void {
+    config(['stripe.pix_recurring_enabled' => false]);
+
+    confirmedCheckout()
+        ->assertOk()
+        ->assertViewHas('pixAvailable', false)
+        ->assertDontSeeHtml("@click=\"method = 'pix'\"")
         ->assertSee('Número do cartão');
 });
 

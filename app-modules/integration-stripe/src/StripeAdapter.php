@@ -97,7 +97,7 @@ final readonly class StripeAdapter implements BillingContract, SupportsCheckoutD
             lineItem: $this->subscriptionLineItem($price, $data),
             successUrl: $data->successUrl,
             cancelUrl: $data->cancelUrl,
-            pixMandateCents: $this->acceptsPix($fullAmountCents) ? $fullAmountCents : null,
+            pixMandateCents: $this->subscriptionAcceptsPix($fullAmountCents) ? $fullAmountCents : null,
             couponId: $this->couponFor($data->discount, $fullAmountCents),
         ));
 
@@ -128,6 +128,11 @@ final readonly class StripeAdapter implements BillingContract, SupportsCheckoutD
         return $this->acceptsPix($amountCents);
     }
 
+    public function offersPixOnSubscription(int $amountCents): bool
+    {
+        return $this->subscriptionAcceptsPix($amountCents);
+    }
+
     /**
      * The pending row is keyed by the `sub_…` id from the start: the subscription exists
      * before the buyer pays, so there is no checkout reference to move later. Only catalog
@@ -156,7 +161,7 @@ final readonly class StripeAdapter implements BillingContract, SupportsCheckoutD
         $subscription = $this->api->createSubscription(new SubscriptionPaymentDTO(
             customerId: $this->customerFor($billable),
             lineItem: CheckoutLineItemDTO::catalog($price->provider_price_id, $data->quantity),
-            pixMandateCents: $this->acceptsPix($fullAmountCents) ? $fullAmountCents : null,
+            pixMandateCents: $this->subscriptionAcceptsPix($fullAmountCents) ? $fullAmountCents : null,
             couponId: $this->couponFor($data->discount, $fullAmountCents),
             metadata: $metadata,
         ));
@@ -622,6 +627,15 @@ final readonly class StripeAdapter implements BillingContract, SupportsCheckoutD
     private function acceptsPix(int $amountCents): bool
     {
         return $amountCents <= (int) config('stripe.pix_max_amount_cents');
+    }
+
+    /**
+     * Off by default: Pix Automático mandates are declined on the account while the one-off
+     * Pix goes through (see ADR integration-stripe/2026-12-03-subscription-pix-off-until-mandates-are-accepted).
+     */
+    private function subscriptionAcceptsPix(int $amountCents): bool
+    {
+        return (bool) config('stripe.pix_recurring_enabled') && $this->acceptsPix($amountCents);
     }
 
     /**
