@@ -20,6 +20,7 @@ beforeEach(function (): void {
         'stripe.key' => 'pk_test_flamma',
         'stripe.currency' => 'brl',
         'stripe.pix_max_amount_cents' => 1_500_000,
+        'stripe.pix_recurring_enabled' => true,
         'stripe.pix_expires_after_seconds' => 1800,
     ]);
 
@@ -94,6 +95,18 @@ it('offers card only when the price is above the Pix limit', function (): void {
     $request = $this->api->createdSubscriptions[0]->toArray();
     expect($request['payment_settings']['payment_method_types'])->toBe(['card'])
         ->and($request['payment_settings'])->not->toHaveKey('payment_method_options');
+});
+
+it('opens the subscription card only while Pix Automático is turned off', function (): void {
+    config(['stripe.pix_recurring_enabled' => false]);
+
+    $this->adapter->startSubscriptionPayment($this->user, embeddedCheckoutData());
+
+    $request = $this->api->createdSubscriptions[0]->toArray();
+    expect($request['payment_settings']['payment_method_types'])->toBe(['card'])
+        ->and($request['payment_settings'])->not->toHaveKey('payment_method_options')
+        ->and($this->adapter->offersPixOnSubscription(25_000))->toBeFalse()
+        ->and($this->adapter->offersPix(25_000))->toBeTrue();
 });
 
 it('returns the payment the page already opened instead of opening a second subscription', function (): void {

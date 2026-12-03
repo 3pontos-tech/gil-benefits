@@ -25,6 +25,7 @@ beforeEach(function (): void {
     config([
         'stripe.currency' => 'brl',
         'stripe.pix_max_amount_cents' => 1_500_000,
+        'stripe.pix_recurring_enabled' => true,
         'stripe.portal_configurations' => ['company' => 'bpc_company', 'user' => 'bpc_user'],
         'credits.price_in_cents' => 15_000,
     ]);
@@ -125,6 +126,18 @@ it('offers card only above the Pix single-payment limit', function (): void {
     $session = $this->api->checkoutSessions[0];
     expect($session->acceptsPix)->toBeFalse()
         ->and($session->pixMandateCents)->toBeNull();
+});
+
+it('offers card only on the subscription checkout while Pix Automático is turned off, keeping Pix on credits', function (): void {
+    config(['stripe.pix_recurring_enabled' => false]);
+    $company = Company::factory()->create();
+
+    $this->adapter->createCheckout($this->user, stripeCheckoutData());
+    $this->adapter->purchaseCredits($company, $company, 2, 'https://app.test/credits', 'https://app.test/credits');
+
+    expect($this->api->checkoutSessions[0]->acceptsPix)->toBeFalse()
+        ->and($this->api->checkoutSessions[0]->pixMandateCents)->toBeNull()
+        ->and($this->api->checkoutSessions[1]->acceptsPix)->toBeTrue();
 });
 
 it('mirrors our discount in a coupon applied to the session', function (): void {
