@@ -25,6 +25,10 @@ return [
     // this amount offers card only.
     'pix_max_amount_cents' => (int) env('STRIPE_PIX_MAX_AMOUNT_CENTS', 1_500_000),
 
+    // Pix Automático (the monthly mandate) on subscriptions. Off while mandates are declined
+    // on the account; credits keep the one-off Pix either way.
+    'pix_recurring_enabled' => (bool) env('STRIPE_PIX_RECURRING_ENABLED', false),
+
     // How long a Pix generated on our checkout page can be paid; Stripe's default is 4 hours.
     'pix_expires_after_seconds' => (int) env('STRIPE_PIX_EXPIRES_AFTER_SECONDS', 1800),
 ];

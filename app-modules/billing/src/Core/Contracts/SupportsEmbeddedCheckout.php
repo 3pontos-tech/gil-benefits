@@ -35,6 +35,12 @@ interface SupportsEmbeddedCheckout
     public function offersPix(int $amountCents): bool;
 
     /**
+     * A subscription paid by Pix also authorizes the monthly charges (a mandate), which the
+     * gateway may not accept even when it takes a one-off Pix.
+     */
+    public function offersPixOnSubscription(int $amountCents): bool;
+
+    /**
      * Opens the subscription unpaid and returns what the browser needs to pay it. Given the
      * reference of a payment this page already opened, returns that one while it is still
      * unpaid, so paying again or switching to Pix never opens a second subscription. Refuses
