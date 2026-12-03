@@ -81,6 +81,7 @@ it('shows only the card fields while Pix Automático is turned off', function ()
     confirmedCheckout()
         ->assertOk()
         ->assertViewHas('pixAvailable', false)
+        ->assertDontSeeHtml("@click=\"method = 'pix'\"")
         ->assertSee('Número do cartão');
 });
 

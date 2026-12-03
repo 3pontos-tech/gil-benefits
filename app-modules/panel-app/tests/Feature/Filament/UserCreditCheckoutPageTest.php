@@ -38,6 +38,13 @@ it('sends the person buying credits to the checkout inside the panel', function 
     expect($this->api->checkoutSessions)->toBeEmpty();
 });
 
+it('keeps the Pix tab on credits while Pix Automático is turned off', function (): void {
+    config(['stripe.pix_recurring_enabled' => false]);
+
+    livewire(UserCreditCheckoutPage::class, ['quantity' => 2])
+        ->assertViewHas('pixAvailable', true);
+});
+
 it('buys the credits for the person, in the current company', function (): void {
     livewire(UserCreditCheckoutPage::class, ['quantity' => 2])
         ->assertSee('Seus créditos')

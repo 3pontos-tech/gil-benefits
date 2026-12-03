@@ -630,8 +630,8 @@ final readonly class StripeAdapter implements BillingContract, SupportsCheckoutD
     }
 
     /**
-     * Off by default: the partner declines every Pix Automático mandate on our account while
-     * the one-off Pix goes through (see ADR integration-stripe/2026-12-03-subscription-pix-off-until-mandates-are-accepted).
+     * Off by default: Pix Automático mandates are declined on the account while the one-off
+     * Pix goes through (see ADR integration-stripe/2026-12-03-subscription-pix-off-until-mandates-are-accepted).
      */
     private function subscriptionAcceptsPix(int $amountCents): bool
     {

@@ -4,7 +4,8 @@
     amountDueCents, backUrl, contactName and contactEmail. Messages are ours, in Portuguese,
     from Stripe's decline and field codes; the technical text never reaches the buyer.
     `recurring` says whether the Pix also authorizes the next monthly charges; `pixAvailable`
-    hides the Pix tab above the gateway's ceiling.
+    hides the Pix tab above the gateway's ceiling and, on subscriptions, while Pix Automático
+    is turned off.
 --}}
 
 @php
