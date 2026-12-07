@@ -62,8 +62,8 @@ final class UserRegistration extends RegisterPage
     #[Override]
     public function form(Schema $schema): Schema
     {
-        $name = $this->lockedToInvite($this->getNameFormComponent(), fn (DiscountGrant $grant): ?string => $grant->name);
-        $email = $this->lockedToInvite($this->getEmailFormComponent(), fn (DiscountGrant $grant): string => $grant->email);
+        $name = $this->prefilledFromInvite($this->getNameFormComponent(), fn (DiscountGrant $grant): ?string => $grant->name);
+        $email = $this->lockedToInvite($this->prefilledFromInvite($this->getEmailFormComponent(), fn (DiscountGrant $grant): string => $grant->email));
 
         return parent::form($schema)->components([
             Callout::make(fn (): string => 'Convite da Clau: ' . $this->invitedGrant()?->discount->summary())
@@ -98,18 +98,26 @@ final class UserRegistration extends RegisterPage
     /**
      * @param  Closure(DiscountGrant): ?string  $value
      */
-    private function lockedToInvite(Component $component, Closure $value): Component
+    private function prefilledFromInvite(Component $component, Closure $value): Component
+    {
+        if (! $component instanceof TextInput) {
+            return $component;
+        }
+
+        return $component->default(function () use ($value): ?string {
+            $grant = $this->invitedGrant();
+
+            return $grant instanceof DiscountGrant ? $value($grant) : null;
+        });
+    }
+
+    private function lockedToInvite(Component $component): Component
     {
         if (! $component instanceof TextInput) {
             return $component;
         }
 
         return $component
-            ->default(function () use ($value): ?string {
-                $grant = $this->invitedGrant();
-
-                return $grant instanceof DiscountGrant ? $value($grant) : null;
-            })
             ->readOnly(fn (): bool => $this->invitedGrant() instanceof DiscountGrant)
             ->disabled(fn (): bool => $this->invitedGrant() instanceof DiscountGrant)
             ->dehydrated();
@@ -238,7 +246,6 @@ final class UserRegistration extends RegisterPage
         $grant = $this->invitedGrant();
 
         if ($grant instanceof DiscountGrant) {
-            $data['name'] = $grant->name ?? $data['name'];
             $data['email'] = $grant->email;
         }
 

@@ -333,22 +333,21 @@ describe('convite da Clau', function (): void {
             ]);
     });
 
-    it('mostra o convite com nome e e-mail travados e o CPF vazio', function (): void {
+    it('mostra o convite com o nome editável, o e-mail travado e o CPF vazio', function (): void {
         session([DiscountInviteUrl::SESSION_KEY => $this->grant->getKey()]);
 
         livewire(UserRegistration::class)
             ->assertSee('Convite da Clau: ' . $this->grant->discount->summary())
             ->assertFormSet(['name' => 'Joe Doe', 'email' => 'joe@doe.com', 'tax_id' => null])
-            ->assertFormFieldIsReadOnly('name')
+            ->assertFormFieldIsEnabled('name')
             ->assertFormFieldIsReadOnly('email')
             ->assertFormFieldIsEnabled('tax_id');
     });
 
-    it('trava nome e e-mail do convite como desabilitados e esconde o campo de voucher', function (): void {
+    it('trava o e-mail do convite como desabilitado e esconde o campo de voucher', function (): void {
         session([DiscountInviteUrl::SESSION_KEY => $this->grant->getKey()]);
 
         livewire(UserRegistration::class)
-            ->assertFormFieldIsDisabled('name')
             ->assertFormFieldIsDisabled('email')
             ->assertFormFieldIsHidden('voucher');
     });
@@ -382,15 +381,15 @@ describe('convite da Clau', function (): void {
             ->and(session(DiscountInviteUrl::SESSION_KEY))->toBeNull();
     });
 
-    it('ignora nome e e-mail digitados e usa os do convite', function (): void {
+    it('usa o nome corrigido pela pessoa e ignora o e-mail digitado', function (): void {
         session([DiscountInviteUrl::SESSION_KEY => $this->grant->getKey()]);
 
         livewire(UserRegistration::class)
-            ->fillForm(inviteForm(['name' => 'Outro Nome', 'email' => 'outro@doe.com', 'tax_id' => '529.982.247-25']))
+            ->fillForm(inviteForm(['name' => 'Joana Doe', 'email' => 'outro@doe.com', 'tax_id' => '529.982.247-25']))
             ->call('register')
             ->assertHasNoFormErrors();
 
-        assertDatabaseHas(User::class, ['name' => 'Joe Doe', 'email' => 'joe@doe.com']);
+        assertDatabaseHas(User::class, ['name' => 'Joana Doe', 'email' => 'joe@doe.com']);
         assertDatabaseMissing(User::class, ['email' => 'outro@doe.com']);
     });
 
