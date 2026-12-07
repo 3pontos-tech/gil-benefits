@@ -89,9 +89,15 @@
                 <p class="text-xs font-bold uppercase tracking-[0.2em] text-[#FF6B8B]">O compromisso</p>
                 <p class="mt-6 flex items-start gap-3 font-bold">
                     <span class="mt-3 text-3xl text-[#D4D4D8]">R$</span>
-                    <span class="text-[110px] leading-none">{{ Number::format($priceInCents / 100, precision: $priceInCents % 100 === 0 ? 0 : 2, locale: 'pt_BR') }}</span>
+                    <span class="text-[110px] leading-none">{{ Number::format($monthlyCents / 100, precision: $monthlyCents % 100 === 0 ? 0 : 2, locale: 'pt_BR') }}</span>
                     <span class="mt-auto pb-2 text-3xl font-normal text-[#D4D4D8]">/mês</span>
                 </p>
+                @if ($isLifelong)
+                    <p class="mt-4 text-lg text-[#D4D4D8]">
+                        <span class="line-through">{{ $money($priceInCents) }}</span>
+                        · <span class="font-bold text-[#FF6B8B]">{{ $coupon->summary() }}</span>
+                    </p>
+                @endif
                 <p class="mt-8 max-w-md text-2xl leading-snug">
                     Menos de <span class="font-bold text-[#FF6B8B]">{{ $money($perDayCents) }}</span> por dia para ter um especialista do seu lado.
                 </p>
@@ -101,7 +107,7 @@
                         <div>
                             <p class="font-bold">Hoje</p>
                             <p class="text-sm text-[#D4D4D8]">1º mês · {{ $money($todayCents) }}</p>
-                            @if ($coupon)
+                            @if ($coupon && ! $isLifelong)
                                 <p class="text-sm text-[#D4D4D8]">{{ $coupon->summary() }}</p>
                             @endif
                         </div>
@@ -110,7 +116,7 @@
                         <span class="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full border border-[#FF6B8B]"></span>
                         <div>
                             <p class="font-bold">A partir de {{ $nextChargeOn->format('d/m') }}</p>
-                            <p class="text-sm text-[#D4D4D8]">Todo mês, na mesma forma de pagamento. Cancele quando quiser.</p>
+                            <p class="text-sm text-[#D4D4D8]">{{ $nextCharges }}, na mesma forma de pagamento. Cancele quando quiser.</p>
                         </div>
                     </div>
                 </div>

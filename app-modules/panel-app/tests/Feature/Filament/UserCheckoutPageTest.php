@@ -17,6 +17,7 @@ use TresPontosTech\Billing\Core\Models\Plan;
 use TresPontosTech\Billing\Core\Models\Price;
 use TresPontosTech\Billing\Core\Models\Subscriptions\Subscription;
 use TresPontosTech\Company\Models\Company;
+use TresPontosTech\Discounts\Enums\DiscountDurationEnum;
 use TresPontosTech\Discounts\Enums\DiscountRedemptionStatusEnum;
 use TresPontosTech\Discounts\Models\Discount;
 use TresPontosTech\Discounts\Models\DiscountGrant;
@@ -190,6 +191,22 @@ it('carries the coupon chosen in the plan list and charges it through Stripe', f
         ->and($this->api->createdSubscriptions[0]->couponId)->not->toBeNull()
         ->and(DiscountRedemption::query()->sole()->subscription_external_id)->toStartWith('sub_');
 });
+
+it('shows the coupon period in the summary', function (?int $cycles, string $period): void {
+    $discount = Discount::factory()->active()->create([
+        'audience' => null,
+        'duration' => $cycles === null ? DiscountDurationEnum::Forever : DiscountDurationEnum::Repeating,
+        'duration_cycles' => $cycles,
+    ]);
+    $grant = DiscountGrant::factory()->for($discount)->claimedBy($this->employee)->create();
+
+    livewire(UserCheckoutPage::class, ['plan' => $this->plan->slug, 'offer' => 'grant:' . $grant->getKey()])
+        ->assertSee('175,00' . $period);
+})->with([
+    'vitalício' => [null, '/mês'],
+    'uma cobrança' => [1, ' · 1º mês'],
+    'três cobranças' => [3, '/mês por 3 meses'],
+]);
 
 it('does not charge when the chosen coupon is gone', function (): void {
     livewire(UserCheckoutPage::class, ['plan' => $this->plan->slug, 'offer' => 'grant:missing'])
