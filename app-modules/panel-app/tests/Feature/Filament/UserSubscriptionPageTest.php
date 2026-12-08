@@ -134,6 +134,36 @@ it('shows the plan subtitle, its benefits and the monthly price', function (): v
         ]);
 });
 
+it('centers a single plan instead of leaving empty columns beside it', function (): void {
+    filament()->setCurrentPanel(FilamentPanel::User->value);
+    $this->actingAs($this->employee);
+    filament()->setTenant($this->company);
+
+    livewire(UserSubscriptionPage::class)
+        ->assertSeeHtml('class="mb-10 mx-auto max-w-xl"')
+        ->assertDontSeeHtml('sm:grid-cols-1 lg:grid-cols-3');
+});
+
+it('lays several plans side by side', function (): void {
+    $other = Plan::factory()->active()
+        ->forProvider(BillingProviderEnum::checkoutCases()[0])
+        ->state(['type' => BillableTypeEnum::User, 'name' => 'Plano Completo'])
+        ->create();
+    Price::factory()->for($other, 'plan')->create([
+        'provider_price_id' => 'price-other',
+        'unit_amount_decimal' => 50000,
+        'audience' => PriceAudienceEnum::Standalone,
+    ]);
+
+    filament()->setCurrentPanel(FilamentPanel::User->value);
+    $this->actingAs($this->employee);
+    filament()->setTenant($this->company);
+
+    livewire(UserSubscriptionPage::class)
+        ->assertSeeHtml('class="mb-10 grid gap-3 sm:grid-cols-1 lg:grid-cols-3"')
+        ->assertDontSeeHtml('max-w-xl');
+});
+
 it('hides an inactive plan', function (): void {
     $retired = Plan::factory()->inactive()
         ->forProvider(BillingProviderEnum::checkoutCases()[0])
