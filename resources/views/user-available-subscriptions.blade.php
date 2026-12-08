@@ -14,6 +14,9 @@
 
     // Sort plans by their price value (ascending)
     $sortedPlans = $plans->sortBy(fn (PlanEntity $plan): int => $priceFor($plan)->priceInCents);
+
+    // Um plano só fica centralizado, sem as colunas vazias ao lado.
+    $isSinglePlan = $sortedPlans->count() === 1;
 @endphp
 
 
@@ -50,7 +53,7 @@
                     @if($sortedPlans->isEmpty())
                     <p class="py-6 text-center text-gray-500">{{ __('views.subscriptions.no_plan_available') }}</p>
                     @else
-                    <form wire:submit="applyCode" class="mb-6 min-w-0">
+                    <form wire:submit="applyCode" @class(['mb-6 min-w-0', 'mx-auto max-w-xl' => $isSinglePlan])>
                         <label for="discount-code" class="mb-1 block text-sm font-medium">Tenho um código</label>
                         <div class="flex flex-col gap-2 sm:flex-row">
                             <div class="min-w-0 flex-1">
@@ -72,7 +75,7 @@
                         </div>
                     </form>
 
-                    <div class="grid sm:grid-cols-1 lg:grid-cols-3 gap-3 mb-10">
+                    <div @class(['mb-10', 'mx-auto max-w-xl' => $isSinglePlan, 'grid gap-3 sm:grid-cols-1 lg:grid-cols-3' => ! $isSinglePlan])>
                         @foreach($sortedPlans as $plan)
                             @php
                                 /** @var PlanEntity $plan */
@@ -193,7 +196,7 @@
 
                     @if($sortedPlans->isNotEmpty())
                     <x-slot name="footer">
-                        <div x-on:click="$wire.checkout(selectedPlan, $wire.selectedOffers[selectedPlan] ?? '')">
+                        <div x-on:click="$wire.checkout(selectedPlan, $wire.selectedOffers[selectedPlan] ?? '')" @class(['mx-auto max-w-xl' => $isSinglePlan])>
                             <x-filament::button color="primary" size="xl" class="w-full text-base">
                                 {{ __('views.subscriptions.complete_subscription') }}
                             </x-filament::button>

@@ -1,6 +1,12 @@
 {{-- The purchase summary of the subscription; included with planName, priceInCents, coupon and amountDueCents. --}}
 @php
     $money = fn (int $cents): string => \Illuminate\Support\Number::currency($cents / 100, 'BRL', 'pt_BR');
+    $cycles = $coupon?->checkoutDiscount->durationCycles;
+    $period = match (true) {
+        ! $coupon, $cycles === null => '/mês',
+        $cycles === 1 => ' · 1º mês',
+        default => '/mês por ' . $cycles . ' meses',
+    };
 @endphp
 
 <div class="rounded-[4px] border border-[#E00339] border-l-4 p-4">
@@ -47,11 +53,11 @@
     @endif
     <div class="flex justify-between py-3">
         <dt class="text-[#52525B]">Subtotal</dt>
-        <dd class="font-bold">{{ $money($amountDueCents) }}{{ $coupon ? ' · 1º mês' : '/mês' }}</dd>
+        <dd class="font-bold">{{ $money($amountDueCents) }}{{ $period }}</dd>
     </div>
 </dl>
 
 <div class="mt-2 flex items-center justify-between rounded-[4px] border border-[#F9A8B8] bg-[#FDECEF] px-4 py-4">
     <span class="text-xs font-bold uppercase tracking-[0.1em]">Total</span>
-    <span class="text-lg font-bold text-[#E00339]">{{ $money($amountDueCents) }}{{ $coupon ? ' · 1º mês' : '/mês' }}</span>
+    <span class="text-lg font-bold text-[#E00339]">{{ $money($amountDueCents) }}{{ $period }}</span>
 </div>

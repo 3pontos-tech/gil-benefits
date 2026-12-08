@@ -7,6 +7,7 @@ namespace TresPontosTech\PanelApp\Filament\Pages;
 use App\Models\Users\User;
 use Filament\Pages\Page;
 use Filament\Support\Enums\Width;
+use Illuminate\Support\Number;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Url;
@@ -87,6 +88,10 @@ class UserSubscribePage extends Page
         $priceInCents = $this->priceFor($plan)->priceInCents;
         $coupon = $this->selectedOffer($plan);
 
+        $cycles = $coupon?->checkoutDiscount->durationCycles;
+        $isLifelong = $coupon instanceof DiscountOffer && $cycles === null;
+        $monthlyCents = $isLifelong ? $coupon->discountedAmountCents : $priceInCents;
+
         /** @var User $user */
         $user = auth()->user();
         $taxId = (string) preg_replace('/\D/', '', (string) $user->detail?->tax_id);
@@ -94,8 +99,11 @@ class UserSubscribePage extends Page
         return [
             'planName' => $plan->name,
             'priceInCents' => $priceInCents,
+            'monthlyCents' => $monthlyCents,
+            'isLifelong' => $isLifelong,
             'todayCents' => $coupon instanceof DiscountOffer ? $coupon->discountedAmountCents : $priceInCents,
-            'perDayCents' => (int) (ceil($priceInCents / 30 / 10) * 10),
+            'perDayCents' => (int) (ceil($monthlyCents / 30 / 10) * 10),
+            'nextCharges' => $this->nextCharges($priceInCents, $coupon),
             'coupon' => $coupon,
             'firstName' => Str::of($this->name)->trim()->before(' ')->title()->toString(),
             'email' => (string) $user->email,
@@ -104,6 +112,22 @@ class UserSubscribePage extends Page
             'nextChargeOn' => now()->addMonthNoOverflow(),
             'plansUrl' => UserSubscriptionPage::getUrl(),
         ];
+    }
+
+    /**
+     * The monthly charges after the first one: the discount stays forever, lasts a few more
+     * months, or there is none.
+     */
+    private function nextCharges(int $priceInCents, ?DiscountOffer $coupon): string
+    {
+        $money = fn (int $cents): string => (string) Number::currency($cents / 100, 'BRL', 'pt_BR');
+        $cycles = $coupon?->checkoutDiscount->durationCycles;
+
+        return match (true) {
+            ! $coupon instanceof DiscountOffer, $cycles === 1 => $money($priceInCents) . ' todo mês',
+            $cycles === null => $money($coupon->discountedAmountCents) . ' todo mês, com o desconto para sempre',
+            default => $money($coupon->discountedAmountCents) . ' até o ' . $cycles . 'º mês e ' . $money($priceInCents) . ' depois',
+        };
     }
 
     public function next(): void
