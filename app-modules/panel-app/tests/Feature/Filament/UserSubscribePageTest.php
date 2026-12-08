@@ -11,6 +11,9 @@ use TresPontosTech\Billing\Core\Enums\BillingProviderEnum;
 use TresPontosTech\Billing\Core\Models\Plan;
 use TresPontosTech\Billing\Core\Models\Price;
 use TresPontosTech\Company\Models\Company;
+use TresPontosTech\Discounts\Database\Factories\DiscountFactory;
+use TresPontosTech\Discounts\Models\Discount;
+use TresPontosTech\Discounts\Models\DiscountGrant;
 use TresPontosTech\IntegrationStripe\StripeApi;
 use TresPontosTech\IntegrationStripe\Testing\FakeStripeApi;
 use TresPontosTech\PanelApp\Filament\Pages\UserCheckoutPage;
@@ -128,4 +131,46 @@ it('sends a link to a plan that is not on sale back to the plan list with a mess
     livewire(UserSubscribePage::class, ['plan' => 'plano-antigo'])
         ->assertNotified('Este plano não está mais disponível. Confira o plano atual na lista.')
         ->assertRedirect(UserSubscriptionPage::getUrl());
+});
+
+describe('o compromisso com cupom', function (): void {
+    /** @param  Closure(DiscountFactory): DiscountFactory  $duration */
+    function couponKey(User $user, Closure $duration): string
+    {
+        $grant = DiscountGrant::factory()
+            ->for($duration(Discount::factory()->active()))
+            ->claimedBy($user)
+            ->create();
+
+        return 'grant:' . $grant->getKey();
+    }
+
+    it('mostra o preço com desconto como mensalidade quando o desconto é vitalício', function (): void {
+        $offer = couponKey($this->employee, fn (DiscountFactory $factory): DiscountFactory => $factory);
+
+        livewire(UserSubscribePage::class, ['plan' => $this->plan->slug, 'offer' => $offer, 'step' => UserSubscribePage::STEP_COMMITMENT])
+            ->assertSeeHtml('<span class="text-[110px] leading-none">175</span>')
+            ->assertSee('30% de desconto em todas as mensalidades')
+            ->assertSee('5,90')
+            ->assertSee('175,00 todo mês, com o desconto para sempre, na mesma forma de pagamento.');
+    });
+
+    it('volta ao preço cheio depois das cobranças com desconto', function (): void {
+        $offer = couponKey($this->employee, fn (DiscountFactory $factory): DiscountFactory => $factory->repeating(3));
+
+        livewire(UserSubscribePage::class, ['plan' => $this->plan->slug, 'offer' => $offer, 'step' => UserSubscribePage::STEP_COMMITMENT])
+            ->assertSeeHtml('<span class="text-[110px] leading-none">250</span>')
+            ->assertSee('8,40')
+            ->assertSee('175,00 até o 3º mês e R$')
+            ->assertSee('250,00 depois, na mesma forma de pagamento.');
+    });
+
+    it('cobra o preço cheio a partir do 2º mês quando o desconto vale só na primeira cobrança', function (): void {
+        $offer = couponKey($this->employee, fn (DiscountFactory $factory): DiscountFactory => $factory->repeating(1));
+
+        livewire(UserSubscribePage::class, ['plan' => $this->plan->slug, 'offer' => $offer, 'step' => UserSubscribePage::STEP_COMMITMENT])
+            ->assertSeeHtml('<span class="text-[110px] leading-none">250</span>')
+            ->assertSee('1º mês · R$')
+            ->assertSee('250,00 todo mês, na mesma forma de pagamento.');
+    });
 });
