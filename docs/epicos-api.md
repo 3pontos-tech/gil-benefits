@@ -451,7 +451,7 @@ Como colaborador, quero abrir e acompanhar chamados pelo app, para pedir ajuda s
 | Método | Rota | Request | Resposta |
 | --- | --- | --- | --- |
 | GET | `/v1/tickets` | — | `Paginated<Ticket>` (mais recente primeiro) |
-| POST | `/v1/tickets` | `{ category, subject ≤ 255, description }` | `201 { data: Ticket }` · `422` |
+| POST | `/v1/tickets` | `{ category, subject ≤ 120, description }` | `201 { data: Ticket }` · `422` |
 | PATCH | `/v1/tickets/{id}` | `{ status: "closed" }` | `{ data: Ticket }` · `404` · `422` |
 
 **Tarefas:**
