@@ -37,9 +37,8 @@ final class OpenTicketFromChatx
      * The loser of that race lands here as a QueryException, and by then the winner's
      * row is committed, so re-reading answers with it.
      *
-     * A subject over the ticket limit is cut instead of refused: the agreed contract only
-     * answers 422 for an unknown requester, so the bot would leave the customer without a
-     * protocol, and the description still carries the request.
+     * A subject over the ticket limit is cut instead of refused: a 422 would leave the
+     * customer without a protocol, and the description still carries the request.
      *
      * @return array{ticket: SupportTicket, created: bool}
      */

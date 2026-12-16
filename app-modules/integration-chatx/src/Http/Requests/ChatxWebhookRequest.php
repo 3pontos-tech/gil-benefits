@@ -83,6 +83,9 @@ final class ChatxWebhookRequest extends FormRequest
     }
 
     /**
+     * `ticket.subject` has no max: OpenTicketFromChatx cuts it to the ticket limit, because
+     * a 422 would leave the customer without a protocol.
+     *
      * @return array<string, mixed>
      */
     private function openingRules(): array
@@ -97,7 +100,7 @@ final class ChatxWebhookRequest extends FormRequest
 
             'ticket' => ['required', 'array'],
             'ticket.category' => ['required', 'string', 'max:100'],
-            'ticket.subject' => ['required', 'string', 'max:255'],
+            'ticket.subject' => ['required', 'string'],
             'ticket.description' => ['required', 'string'],
         ];
     }
