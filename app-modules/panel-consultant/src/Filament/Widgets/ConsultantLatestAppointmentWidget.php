@@ -20,10 +20,10 @@ class ConsultantLatestAppointmentWidget extends Widget
         /** @var User $user */
         $user = auth()->user();
 
-        /** @var Consultant $consultant */
+        /** @var Consultant|null $consultant */
         $consultant = Consultant::query()->where('consultants.user_id', $user->getKey())->first();
 
-        $appointment = $consultant->appointments()->latest('appointment_at')->first();
+        $appointment = $consultant?->appointments()->latest('appointment_at')->first();
 
         if (! $appointment) {
             return [
