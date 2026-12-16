@@ -16,11 +16,9 @@ class ConsultantStatsOverview extends StatsOverviewWidget
 
     protected function getStats(): array
     {
-        $consultantId = auth()->user()->consultant->getKey();
-
         $trendData = Trend::query(
             Appointment::query()
-                ->where('consultant_id', $consultantId)
+                ->whereIn('consultant_id', auth()->user()->consultant()->select('id'))
                 ->where('status', AppointmentStatus::Completed->value)
         )
             ->between(

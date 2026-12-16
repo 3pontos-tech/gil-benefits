@@ -2,12 +2,14 @@
 
 declare(strict_types=1);
 
+use App\Models\Users\User;
 use TresPontosTech\Appointments\Enums\AppointmentStatus;
 use TresPontosTech\Appointments\Models\Appointment;
 use TresPontosTech\PanelConsultant\Filament\Widgets\ConsultantAppointmentHistoryWidget;
 use TresPontosTech\PanelConsultant\Filament\Widgets\ConsultantLatestAppointmentWidget;
 use TresPontosTech\PanelConsultant\Filament\Widgets\ConsultantStatsOverview;
 
+use function Pest\Laravel\actingAs;
 use function Pest\Livewire\livewire;
 
 beforeEach(function (): void {
@@ -88,5 +90,35 @@ describe('ConsultantAppointmentHistoryWidget', function (): void {
             ->assertOk()
             ->assertCanSeeTableRecords($latestFive)
             ->assertCanNotSeeTableRecords($older);
+    });
+});
+
+describe('admin without a consultant profile', function (): void {
+    beforeEach(function (): void {
+        Appointment::factory()
+            ->withStatus(AppointmentStatus::Completed)
+            ->create(['consultant_id' => null, 'appointment_at' => now()->subDay()]);
+
+        actingAs(User::factory()->admin()->create());
+    });
+
+    it('shows no completed appointments in the stats', function (): void {
+        $html = livewire(ConsultantStatsOverview::class)
+            ->assertOk()
+            ->html();
+
+        expect($html)->toMatch('/fi-wi-stats-overview-stat-value[^>]*>\s*0\s*</');
+    });
+
+    it('shows the empty state in the latest appointment widget', function (): void {
+        livewire(ConsultantLatestAppointmentWidget::class)
+            ->assertOk()
+            ->assertSee('Nenhum agendamento encontrado.');
+    });
+
+    it('lists no appointments in the history', function (): void {
+        livewire(ConsultantAppointmentHistoryWidget::class)
+            ->assertOk()
+            ->assertCountTableRecords(0);
     });
 });
