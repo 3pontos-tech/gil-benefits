@@ -138,7 +138,7 @@ it('validates the new ticket', function (array $payload, array $errors): void {
         ['category'],
     ],
     'subject too long' => [
-        ['category' => 'other', 'subject' => str_repeat('a', 256), 'description' => 'Texto.'],
+        ['category' => 'other', 'subject' => str_repeat('a', SupportTicket::SUBJECT_MAX_LENGTH + 1), 'description' => 'Texto.'],
         ['subject'],
     ],
     'description too long' => [

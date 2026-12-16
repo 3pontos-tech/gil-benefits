@@ -37,6 +37,10 @@ final class OpenTicketFromChatx
      * The loser of that race lands here as a QueryException, and by then the winner's
      * row is committed, so re-reading answers with it.
      *
+     * A subject over the ticket limit is cut instead of refused: the agreed contract only
+     * answers 422 for an unknown requester, so the bot would leave the customer without a
+     * protocol, and the description still carries the request.
+     *
      * @return array{ticket: SupportTicket, created: bool}
      */
     public function execute(ChatxTicketDTO $dto): array
@@ -56,7 +60,7 @@ final class OpenTicketFromChatx
         try {
             $ticket = $this->createTicket->execute(new CreateSupportTicketDTO(
                 category: ChatxCategoryMap::toCategory($dto->category),
-                subject: $dto->subject,
+                subject: str($dto->subject)->substr(0, SupportTicket::SUBJECT_MAX_LENGTH)->toString(),
                 description: $dto->description,
                 channel: TicketChannelEnum::Chatx,
                 userId: $user->id,

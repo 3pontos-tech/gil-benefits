@@ -6,6 +6,7 @@ use App\Models\Users\User;
 use TresPontosTech\Support\Enums\SupportTicketStatusEnum;
 use TresPontosTech\Support\Mail\SupportTicketConfirmationMail;
 use TresPontosTech\Support\Mail\SupportTicketMail;
+use TresPontosTech\Support\Mail\SupportTicketReopenedMail;
 use TresPontosTech\Support\Mail\SupportTicketStatusUpdatedMail;
 use TresPontosTech\Support\Models\SupportTicket;
 
@@ -55,4 +56,20 @@ describe('support emails', function (): void {
             ->not->toContain('<b>grave</b>')
             ->not->toContain('href="https://evil.example"');
     });
+
+    /**
+     * Better Mails records the subject in a varchar(255) and a longer one aborts the send.
+     * SQLite ignores varchar lengths, so only this check catches it in the suite.
+     */
+    it('keeps the sector e-mail subject within what Better Mails records', function (Closure $mailable): void {
+        $ticket = SupportTicket::factory()->create([
+            'protocol' => 'SUP-2026-0052',
+            'subject' => str_repeat('a', SupportTicket::SUBJECT_MAX_LENGTH),
+        ]);
+
+        expect(mb_strlen((string) $mailable($ticket)->envelope()->subject))->toBeLessThanOrEqual(255);
+    })->with([
+        'new ticket' => [fn (SupportTicket $ticket): SupportTicketMail => new SupportTicketMail($ticket)],
+        'reopened ticket' => [fn (SupportTicket $ticket): SupportTicketReopenedMail => new SupportTicketReopenedMail($ticket, null, null)],
+    ]);
 });

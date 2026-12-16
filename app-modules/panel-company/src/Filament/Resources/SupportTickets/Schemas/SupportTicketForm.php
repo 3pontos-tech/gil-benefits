@@ -12,6 +12,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use TresPontosTech\Support\Enums\SupportTicketCategoryEnum;
 use TresPontosTech\Support\Filament\Schemas\Components\CategoryHint;
+use TresPontosTech\Support\Models\SupportTicket;
 
 class SupportTicketForm
 {
@@ -36,7 +37,7 @@ class SupportTicketForm
                             TextInput::make('subject')
                                 ->label(__('support::resources.support_tickets.fields.subject'))
                                 ->required()
-                                ->maxLength(255),
+                                ->maxLength(SupportTicket::SUBJECT_MAX_LENGTH),
 
                             Textarea::make('description')
                                 ->label(__('support::resources.support_tickets.fields.description'))

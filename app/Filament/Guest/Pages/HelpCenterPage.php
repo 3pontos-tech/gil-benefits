@@ -24,6 +24,7 @@ use TresPontosTech\Support\DTOs\CreateSupportTicketDTO;
 use TresPontosTech\Support\Enums\SupportTicketCategoryEnum;
 use TresPontosTech\Support\Enums\TicketChannelEnum;
 use TresPontosTech\Support\Filament\Schemas\Components\CategoryHint;
+use TresPontosTech\Support\Models\SupportTicket;
 
 /**
  * @property-read Schema $form
@@ -97,7 +98,7 @@ class HelpCenterPage extends Page
                         TextInput::make('subject')
                             ->label(__('support::pages.help_center.fields.subject'))
                             ->required()
-                            ->maxLength(255),
+                            ->maxLength(SupportTicket::SUBJECT_MAX_LENGTH),
 
                         Textarea::make('description')
                             ->label(__('support::pages.help_center.fields.description'))

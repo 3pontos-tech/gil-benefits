@@ -70,6 +70,19 @@ it('requires category, subject and description', function (): void {
         ]);
 });
 
+it('refuses a subject longer than the limit', function (): void {
+    actingAsCompanyOwner();
+
+    livewire(CreateSupportTicket::class)
+        ->fillForm([
+            'category' => SupportTicketCategoryEnum::Bug->value,
+            'subject' => str_repeat('a', SupportTicket::SUBJECT_MAX_LENGTH + 1),
+            'description' => 'y',
+        ])
+        ->call('create')
+        ->assertHasFormErrors(['subject' => 'max']);
+});
+
 it('does not allow editing or deleting tickets', function (): void {
     actingAsCompanyOwner();
 

@@ -29,7 +29,7 @@ class StoreTicketRequest extends FormRequest
     {
         return [
             'category' => ['required', Rule::enum(SupportTicketCategoryEnum::class)],
-            'subject' => ['required', 'string', 'max:255'],
+            'subject' => ['required', 'string', 'max:' . SupportTicket::SUBJECT_MAX_LENGTH],
             'description' => ['required', 'string', 'max:5000'],
             'attachments' => ['sometimes', 'array', 'max:' . self::MAX_ATTACHMENTS],
             'attachments.*' => [

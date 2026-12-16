@@ -66,6 +66,13 @@ class SupportTicket extends Model implements HasMedia
      */
     public const array ATTACHMENT_MIME_TYPES = ['image/jpeg', 'image/png', 'application/pdf'];
 
+    /**
+     * The sector e-mails put up to 35 characters in front of the subject
+     * ("Chamado reaberto — [SUP-2026-0052] "), and Better Mails records the e-mail subject
+     * in a varchar(255) before sending: a longer one aborts the send.
+     */
+    public const int SUBJECT_MAX_LENGTH = 120;
+
     protected $fillable = [
         'protocol',
         'user_id',

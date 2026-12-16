@@ -92,3 +92,16 @@ it('requires visitor name and email', function (): void {
             'visitor_email' => 'required',
         ]);
 });
+
+it('refuses a subject longer than the limit', function (): void {
+    livewire(HelpCenterPage::class)
+        ->fillForm([
+            'visitor_name' => 'Visitante',
+            'visitor_email' => 'visitante@example.com',
+            'category' => SupportTicketCategoryEnum::Bug->value,
+            'subject' => str_repeat('a', SupportTicket::SUBJECT_MAX_LENGTH + 1),
+            'description' => 'y',
+        ])
+        ->call('submit')
+        ->assertHasFormErrors(['subject' => 'max']);
+});

@@ -94,6 +94,16 @@ it('opens a ticket and answers with the protocol so the bot can quote it', funct
     ]);
 });
 
+it('cuts a subject over the ticket limit instead of refusing the ticket', function (): void {
+    registeredRequester();
+    $subject = str_repeat('a', SupportTicket::SUBJECT_MAX_LENGTH) . 'b';
+
+    postIntake(intakePayload(['ticket' => ['subject' => $subject]]))->assertCreated();
+
+    expect(SupportTicket::query()->withoutGlobalScopes()->sole()->subject)
+        ->toBe(str_repeat('a', SupportTicket::SUBJECT_MAX_LENGTH));
+});
+
 it('records where the ticket came in from', function (): void {
     registeredRequester();
 
