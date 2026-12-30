@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "0aa5184e5a70d187fd09f853837e6675",
+    "content-hash": "f30fba5621b0695ed34d765a85fb5018",
     "packages": [
         {
             "name": "3pontos-tech/api",
@@ -409,6 +409,37 @@
             "license": [
                 "proprietary"
             ],
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "3pontos-tech/integration-ponte",
+            "version": "1.0",
+            "dist": {
+                "type": "path",
+                "url": "app-modules/integration-ponte",
+                "reference": "5fa889203a77cd56f984f47fed975b6f68c01021"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "TresPontosTech\\IntegrationPonte\\Providers\\IntegrationPonteServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "TresPontosTech\\IntegrationPonte\\": "src/",
+                    "TresPontosTech\\IntegrationPonte\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "O que a Ponte (atendimento por WhatsApp) consulta na Flamma",
             "transport-options": {
                 "symlink": true,
                 "relative": true

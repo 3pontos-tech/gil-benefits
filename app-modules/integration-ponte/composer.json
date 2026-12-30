@@ -1,0 +1,22 @@
+{
+	"name": "3pontos-tech/integration-ponte",
+	"description": "O que a Ponte (atendimento por WhatsApp) consulta na Flamma",
+	"type": "library",
+	"version": "1.0",
+	"license": "proprietary",
+	"require": {},
+	"autoload": {
+		"psr-4": {
+			"TresPontosTech\\IntegrationPonte\\": "src/",
+			"TresPontosTech\\IntegrationPonte\\Tests\\": "tests/"
+		}
+	},
+	"minimum-stability": "stable",
+	"extra": {
+		"laravel": {
+			"providers": [
+				"TresPontosTech\\IntegrationPonte\\Providers\\IntegrationPonteServiceProvider"
+			]
+		}
+	}
+}
